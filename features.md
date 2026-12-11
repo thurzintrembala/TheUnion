@@ -400,3 +400,18 @@ cobertura na hora. Eram duas causas:
 | --- | --- |
 | Ponto afastado da quina (varredura da face lateral) | `src/client/CoverQuery.luau` (`aroundCorner`) |
 | Sair só depois de soltar a direção (`exitArmed`), puxar de volta para a face (`nudge`) | `src/client/Locomotion.luau` (`enterCover`, `updateCover`) |
+
+## 21. Rolamento em mergulho, mais longo e mais lento
+
+- **PR:** [#21](https://github.com/thurzintrembala/TheUnion/pull/21) · branch `claude/project-thread-8lmtqu-rolamento`
+
+O rolamento virou um mergulho: o personagem salta baixo para a frente com o corpo indo
+para a horizontal e as pernas esticadas, cai rolando encolhido e levanta ainda agachado.
+Alcança ~13–14 studs (antes 8,5) e dura 0,85 s (antes 0,55 s), com recarga de 1,15 s.
+Sai em impulso e desacelera até levantar; ao terminar, mantém o embalo (feature 17).
+
+| O quê | Onde |
+| --- | --- |
+| Duração, distância, recarga, fases (`DiveEnd`, `RollEnd`, `DiveLift`) | `src/shared/MovementConfig.luau` (`Roll`) |
+| Pose em três fases (mergulho, cambalhota, levantar) | `src/client/Pose.luau` (`updateRig`) |
+| Velocidade ao longo do rolamento | `src/client/Locomotion.luau` (`updateRoll`) |
