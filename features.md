@@ -343,3 +343,20 @@ embalo. Na cobertura, o deslize lateral também acelera e para de forma suave.
 | --- | --- |
 | Acelerações e giro (`Acceleration`, `SprintAcceleration`, `Deceleration`, `CoverAcceleration`, `TurnSpeed`) | `src/shared/MovementConfig.luau` (`Movement`) |
 | Velocidade com peso (`moveVel`), embalo ao voltar a andar, deslize na cobertura (`coverSlide`) | `src/client/Locomotion.luau` (`updateDefault`, `setState`, `updateCover`) |
+
+## 18. Agachado de verdade atrás da cobertura baixa
+
+- **PR:** [#18](https://github.com/thurzintrembala/TheUnion/pull/18) · branch `claude/project-thread-8lmtqu-pose-cobertura`
+
+Na cobertura baixa o personagem deixava cabeça e ombros acima da mureta. Agora ele faz um
+agachamento fundo (quadril mais baixo, joelhos mais dobrados, pés no chão) e curva o tronco
+para a frente pela cintura, com a cabeça compensando parte da curvatura. Numa mureta de
+3 studs, o topo da cabeça fica ~0,1 stud abaixo da borda. Ao mirar, ele sobe só o
+necessário (`AimCrouch`) para atirar por cima. Os braços da arma compensam a inclinação do
+tronco, então a arma continua apontando para a mira.
+
+| O quê | Onde |
+| --- | --- |
+| Agachamento e curvatura (`CrouchDrop`, `HipBend`, `KneeBend`, `CrouchHunch`, `CrouchHeadUp`, `AimCrouch`) | `src/shared/MovementConfig.luau` (`Pose`) |
+| Juntas da cintura e do pescoço, `Pose.getTorsoPitch` | `src/client/Pose.luau` (`updateRig`) |
+| Braços compensam a inclinação do tronco | `src/client/WeaponPose.luau` (`update`) |

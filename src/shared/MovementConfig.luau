@@ -102,9 +102,14 @@ MovementConfig.Cover = {
 }
 
 MovementConfig.Pose = {
-	CrouchDrop = 0.8, -- quanto o tronco abaixa em cobertura baixa
-	HipBend = math.rad(90),
-	KneeBend = math.rad(-125),
+	-- Agachado na cobertura baixa: agachamento fundo e tronco curvado para a cabeça
+	-- ficar abaixo do topo de uma mureta de 3 studs.
+	CrouchDrop = 1.55, -- quanto o quadril abaixa
+	HipBend = math.rad(92),
+	KneeBend = math.rad(-140),
+	CrouchHunch = math.rad(40), -- tronco curvado para a frente (junta da cintura)
+	CrouchHeadUp = math.rad(26), -- a cabeça compensa parte da curvatura
+	AimCrouch = 0.4, -- mirando da cobertura baixa: sobe só o necessário (0 = em pé, 1 = agachado)
 	LeanOffset = 1.1, -- deslocamento lateral ao espiar
 	LeanTilt = math.rad(14),
 	TravelHunch = math.rad(12),

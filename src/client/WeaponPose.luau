@@ -15,6 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local MovementConfig = require(Shared:WaitForChild("MovementConfig"))
 local CameraController = require(script.Parent:WaitForChild("CameraController"))
+local Pose = require(script.Parent:WaitForChild("Pose"))
 local RigJoints = require(script.Parent:WaitForChild("RigJoints"))
 
 type Joint = RigJoints.Joint
@@ -75,14 +76,16 @@ local function set(joint: Joint?, pose: CFrame)
 	end
 end
 
-local function update(arms: Arms, raised: boolean, targetPitch: number, dt: number)
+local function update(arms: Arms, raised: boolean, targetPitch: number, torsoPitch: number, dt: number)
 	local a = 1 - math.exp(-16 * dt)
 	arms.raise += ((if raised then 1 else 0) - arms.raise) * a
 	local wanted = if raised then targetPitch else LOW_PITCH
 	arms.pitch += (wanted - arms.pitch) * a
 
 	local pitch = math.clamp(arms.pitch, math.rad(-70), math.rad(70))
-	local up = math.rad(90 + RAISE_EXTRA) + pitch
+	-- Com o tronco inclinado (agachado, curvado), os braços compensam para a arma
+	-- continuar na mira; com a arma baixa, a compensação é parcial.
+	local up = math.rad(90 + RAISE_EXTRA) + pitch - torsoPitch * (0.4 + 0.6 * arms.raise)
 	set(arms.rightShoulder, CFrame.Angles(0, math.rad(RIGHT_YAW), 0) * CFrame.Angles(up, 0, 0))
 	set(arms.rightElbow, CFrame.identity)
 	set(arms.rightWrist, CFrame.Angles(0, 0, math.rad(WRIST_YAW)) * CFrame.Angles(math.rad(-RAISE_EXTRA), 0, 0))
@@ -106,11 +109,12 @@ function WeaponPose.start()
 				if humanoid and humanoid.Health > 0 then
 					alive[character] = true
 					local arms = getArms(character)
+					local torsoPitch = Pose.getTorsoPitch(character)
 					if player == localPlayer then
-						update(arms, localRaised, CameraController.getPitch(), dt)
+						update(arms, localRaised, CameraController.getPitch(), torsoPitch, dt)
 					else
 						local aiming = character:GetAttribute(MovementConfig.Attributes.Aim) == true
-						update(arms, aiming, 0, dt)
+						update(arms, aiming, 0, torsoPitch, dt)
 					end
 				end
 			end

@@ -40,7 +40,11 @@ type Rig = {
 	rightHip: MotorSlot?,
 	leftKnee: MotorSlot?,
 	rightKnee: MotorSlot?,
+	waist: MotorSlot?,
+	neck: MotorSlot?,
 	crouch: number,
+	coverHunch: number,
+	torsoPitch: number, -- inclinação total do tronco (raiz + cintura), lida pelo WeaponPose
 	lean: number,
 	hunch: number,
 }
@@ -69,7 +73,11 @@ local function getRig(character: Model): Rig
 		rightHip = findMotor(character, { "RightHip", "Right Hip" }),
 		leftKnee = findMotor(character, { "LeftKnee" }),
 		rightKnee = findMotor(character, { "RightKnee" }),
+		waist = findMotor(character, { "Waist" }),
+		neck = findMotor(character, { "Neck" }),
 		crouch = 0,
+		coverHunch = 0,
+		torsoPitch = 0,
 		lean = 0,
 		hunch = 0,
 	}
@@ -120,14 +128,16 @@ end
 
 local function updateRig(rig: Rig, state: PoseState, dt: number, now: number)
 	local inCover = state.pose == "Cover"
-	local targetCrouch = if inCover and state.low and not state.aim
-		then 1
+	local targetCrouch = if inCover and state.low
+		then (if state.aim then PoseCfg.AimCrouch else 1)
 		elseif state.pose == "Vault" then 0.6
 		else 0
+	local targetCoverHunch = if inCover and state.low and not state.aim then 1 else 0
 	local targetLean = if inCover and state.aim then state.lean else 0
 	local targetHunch = if state.pose == "Travel" then 1 else 0
 
 	rig.crouch = smooth(rig.crouch, targetCrouch, dt)
+	rig.coverHunch = smooth(rig.coverHunch, targetCoverHunch, dt)
 	rig.lean = smooth(rig.lean, targetLean, dt)
 	rig.hunch = smooth(rig.hunch, targetHunch, dt)
 
@@ -150,6 +160,16 @@ local function updateRig(rig: Rig, state: PoseState, dt: number, now: number)
 			* CFrame.Angles(pitch, 0, -rig.lean * PoseCfg.LeanTilt)
 	)
 
+	-- Tronco curvado sobre a cobertura baixa (só R15: cintura e pescoço)
+	local waistPitch = -rig.coverHunch * PoseCfg.CrouchHunch
+	if rig.waist then
+		apply(rig.waist, CFrame.Angles(waistPitch, 0, 0))
+		apply(rig.neck, CFrame.Angles(rig.coverHunch * PoseCfg.CrouchHeadUp, 0, 0))
+	else
+		waistPitch = 0
+	end
+	rig.torsoPitch = pitch + waistPitch
+
 	if hasKnees then
 		local hip = rig.crouch * PoseCfg.HipBend + tuck * math.rad(80)
 		local knee = rig.crouch * PoseCfg.KneeBend - tuck * math.rad(110)
@@ -158,6 +178,13 @@ local function updateRig(rig: Rig, state: PoseState, dt: number, now: number)
 		apply(rig.leftKnee, CFrame.Angles(knee, 0, 0))
 		apply(rig.rightKnee, CFrame.Angles(knee, 0, 0))
 	end
+end
+
+-- Inclinação do tronco do personagem (radianos, negativo = para a frente), para os
+-- braços da arma compensarem e continuarem apontando para a mira.
+function Pose.getTorsoPitch(character: Model): number
+	local rig = rigs[character]
+	return if rig then rig.torsoPitch else 0
 end
 
 function Pose.setLocal(state: PoseState)
