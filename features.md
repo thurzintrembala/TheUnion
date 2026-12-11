@@ -360,3 +360,23 @@ tronco, então a arma continua apontando para a mira.
 | Agachamento e curvatura (`CrouchDrop`, `HipBend`, `KneeBend`, `CrouchHunch`, `CrouchHeadUp`, `AimCrouch`) | `src/shared/MovementConfig.luau` (`Pose`) |
 | Juntas da cintura e do pescoço, `Pose.getTorsoPitch` | `src/client/Pose.luau` (`updateRig`) |
 | Braços compensam a inclinação do tronco | `src/client/WeaponPose.luau` (`update`) |
+
+## 19. Tiros da cobertura saem para onde a mira aponta
+
+- **PR:** [#19](https://github.com/thurzintrembala/TheUnion/pull/19) · branch `claude/project-thread-8lmtqu-tiros-cobertura`
+
+Na cobertura, a origem do disparo ficava sempre no centro do corpo, atrás da parede. Ao
+espiar pela quina (ou com a câmera vendo por cima da mureta), o raio da arma batia na
+própria cobertura e o tiro não ia para onde a mira apontava. Agora, só na cobertura:
+
+- o raio da câmera atravessa a cobertura colada ao personagem (até 4 studs) para achar o
+  ponto mirado;
+- a origem do disparo é a primeira de uma lista (corpo, deslocada para o lado do ombro da
+  câmera, para cima, ou as duas) cujo raio até o ponto mirado não bate na própria
+  cobertura. Uma origem só vale se não houver parede entre ela e o corpo, então não dá para
+  atirar através da cobertura, e fica dentro da tolerância do servidor.
+
+| O quê | Onde |
+| --- | --- |
+| Origens candidatas (`ORIGIN_OFFSETS`), raio "da própria cobertura" (`SELF_COVER_RADIUS`) | `src/client/CombatClient.luau` |
+| Escolha da origem e raio da câmera que atravessa a cobertura | `src/client/CombatClient.luau` (`fire`) |

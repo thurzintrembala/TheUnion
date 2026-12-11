@@ -242,6 +242,18 @@ local function spreadDirection(forward: Vector3, halfAngle: number): Vector3
 	return (frame * CFrame.Angles(0, 0, theta) * CFrame.Angles(radius, 0, 0)).LookVector
 end
 
+-- Deslocamentos da origem do disparo (X = para o lado do ombro, Y = para cima), testados
+-- em ordem quando a origem do corpo bate na própria cobertura.
+local ORIGIN_OFFSETS = {
+	Vector2.new(1.1, 0),
+	Vector2.new(0, 0.9),
+	Vector2.new(2.0, 0),
+	Vector2.new(1.1, 0.7),
+	Vector2.new(2.6, 0.3),
+}
+-- Acertos a menos disso (no chão) do personagem contam como "a própria cobertura".
+local SELF_COVER_RADIUS = 4
+
 local function muzzlePosition(character: Model, fallback: Vector3): Vector3
 	local weapons = character:FindFirstChild("TU_Weapons")
 	local model = if weapons and activeSlot then weapons:FindFirstChild(activeSlot) else nil
@@ -263,22 +275,83 @@ local function fire(weapon: Weapon, character: Model, root: BasePart)
 	entry.mag -= 1
 	lastShot = os.clock()
 
-	local origin = root.Position + Vector3.new(0, CombatConfig.MuzzleHeight, 0)
+	local base = root.Position + Vector3.new(0, CombatConfig.MuzzleHeight, 0)
 	local params = rayParams(character)
 	local spread = math.rad(CombatClient.getSpread())
 	local cameraCFrame = camera.CFrame
 	local hits: { ShotHit } = {}
 
-	for _ = 1, weapon.pellets do
+	-- Origens possíveis do disparo: a do corpo e, para atirar pela quina ou por cima da
+	-- cobertura, pontos deslocados para o lado do ombro da câmera e para cima (é onde a
+	-- arma está quando o personagem espia). Uma origem só vale se não houver parede entre
+	-- ela e o corpo (não atira através da cobertura).
+	local camSide = cameraCFrame.RightVector
+	camSide = Vector3.new(camSide.X, 0, camSide.Z)
+	camSide = if camSide.Magnitude > 0.01 then camSide.Unit else Vector3.xAxis
+	local shoulder = if (cameraCFrame.Position - root.Position):Dot(camSide) >= 0 then 1 else -1
+	local side = camSide * shoulder
+	-- Só na cobertura: fora dela, uma parede à frente bloqueia o tiro normalmente.
+	local inCover = Locomotion.getState() == "Cover"
+	local candidates = { base }
+	for _, offset in (if inCover then ORIGIN_OFFSETS else {}) do
+		local candidate = base + side * offset.X + Vector3.new(0, offset.Y, 0)
+		if not workspace:Raycast(base, candidate - base, params) then
+			table.insert(candidates, candidate)
+		end
+	end
+
+	-- Acerto que bloqueia o disparo colado ao personagem (a própria cobertura)?
+	local function blockedNearSelf(result: RaycastResult?): boolean
+		if not result or not inCover then
+			return false
+		end
+		local flat = result.Position - root.Position
+		return Vector3.new(flat.X, 0, flat.Z).Magnitude < SELF_COVER_RADIUS
+	end
+
+	local origin = base
+	for index = 1, weapon.pellets do
 		local direction = spreadDirection(cameraCFrame.LookVector, spread)
 		-- 1) Raio da câmera: descobre o ponto mirado. Começa na altura do personagem para
-		--    não acertar nada entre a câmera e ele.
-		local skip = math.max((origin - cameraCFrame.Position):Dot(direction), 0)
+		--    não acertar nada entre a câmera e ele, e atravessa a cobertura em que ele está
+		--    encostado (a câmera vê por cima/ao lado dela).
+		local skip = math.max((base - cameraCFrame.Position):Dot(direction), 0)
 		local cameraStart = cameraCFrame.Position + direction * skip
-		local aimHit = workspace:Raycast(cameraStart, direction * weapon.range, params)
-		local aimPoint = if aimHit then aimHit.Position else cameraStart + direction * weapon.range
+		local remaining = weapon.range
+		local aimHit: RaycastResult? = nil
+		for _ = 1, 3 do
+			aimHit = workspace:Raycast(cameraStart, direction * remaining, params)
+			local result = aimHit
+			if result and blockedNearSelf(result) and not isDamageable(result.Instance) then
+				local advance = result.Distance + 0.1
+				cameraStart += direction * advance
+				remaining -= advance
+				aimHit = nil
+				if remaining <= 0 then
+					break
+				end
+			else
+				break
+			end
+		end
+		local aimPoint = if aimHit then aimHit.Position else cameraStart + direction * math.max(remaining, 0)
 
-		-- 2) Raio da arma até o ponto mirado: coberturas no caminho bloqueiam.
+		-- 2) Raio da arma até o ponto mirado: coberturas no caminho bloqueiam. A origem é
+		--    escolhida no primeiro projétil (todos saem do mesmo cano): a primeira que não
+		--    bate na própria cobertura.
+		if index == 1 then
+			origin = base
+			for _, candidate in candidates do
+				local toAimPoint = aimPoint - candidate
+				if toAimPoint.Magnitude > 0.01 then
+					local test = workspace:Raycast(candidate, toAimPoint, params)
+					if not blockedNearSelf(test) or (test and isDamageable(test.Instance)) then
+						origin = candidate
+						break
+					end
+				end
+			end
+		end
 		local toAim = aimPoint - origin
 		local shotDirection = if toAim.Magnitude > 0.01 then toAim.Unit else direction
 		local hit = workspace:Raycast(origin, shotDirection * weapon.range, params)
