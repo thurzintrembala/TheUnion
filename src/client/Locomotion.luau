@@ -650,8 +650,15 @@ end
 function Locomotion.start()
 	-- Os controles padrão do Roblox são desligados: este módulo lê a entrada
 	-- e chama Humanoid:Move diretamente.
-	local playerModule = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: ModuleScript) :: any
-	playerModule:GetControls():Disable()
+	-- Alguns places não têm o PlayerModule (por exemplo, quando ele foi substituído);
+	-- nesse caso não há controles padrão para desligar.
+	local playerModuleScript = player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule", 3)
+	if playerModuleScript and playerModuleScript:IsA("ModuleScript") then
+		local ok, playerModule = pcall(require, playerModuleScript)
+		if ok and playerModule then
+			(playerModule :: any):GetControls():Disable()
+		end
+	end
 
 	local remotes = ReplicatedStorage:WaitForChild(MovementConfig.RemotesFolder)
 	stateRemote = remotes:WaitForChild(MovementConfig.StateRemote) :: RemoteEvent
