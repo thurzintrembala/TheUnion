@@ -90,11 +90,6 @@ function Hud.start()
 		frame.Rotation = rotation
 		frame.BackgroundColor3 = MARKER_COLOR
 		frame.BorderSizePixel = 0
-		local stroke = Instance.new("UIStroke")
-		stroke.Color = Color3.new(0, 0, 0)
-		stroke.Transparency = 0.45
-		stroke.Thickness = 1
-		stroke.Parent = frame
 		frame.Parent = markerGui
 	end
 	local thickness = 0.16 -- espessura das linhas, em fração da altura do marcador
