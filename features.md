@@ -515,3 +515,20 @@ O painel "Atributos" do inventário mostra todos, numa lista compacta e rolável
 | Cadência, recarga, precisão e estabilidade no cliente | `src/client/CombatClient.luau` (`getSpread`, `reloadFactor`, `shotInterval`, `fire`) |
 | Velocidade de movimento (`speedFactor`) | `src/client/Locomotion.luau` |
 | Painel compacto e rolável | `src/client/StatsPanel.luau` |
+
+## 26. Direção fluida ao trocar de direção (sem deslizar de lado)
+
+- **PR:** [#26](https://github.com/thurzintrembala/TheUnion/pull/26) · branch `claude/project-thread-j64h0d-direcao-fluida`
+
+Ao passar de uma direção para outra (ex.: A e depois W + A), a velocidade virava antes do
+corpo e o personagem deslizava de lado enquanto a animação ainda girava. Agora, sem mirar,
+o movimento segue um **rumo**: o rumo gira suavemente até a direção pedida e a velocidade
+vai sempre para onde o corpo olha, então direção e animação ficam juntas (diferença medida
+de 0° a <1° durante as curvas). Curvas fechadas perdem um pouco de velocidade; inverter a
+direção (mais de 135°) continua freando antes de virar, e parado o corpo gira no lugar mais
+rápido. Mirando ou atirando nada muda: o corpo olha para a mira e anda em qualquer direção.
+
+| O quê | Onde |
+| --- | --- |
+| Giro mínimo, perda de velocidade na curva, ângulo/velocidade de inversão (`MinTurnRate`, `TurnSlowdown`, `ReverseAngle`, `ReverseSpeed`) | `src/shared/MovementConfig.luau` (`Movement`) |
+| Movimento por rumo (sem mirar) e strafe (mirando) | `src/client/Locomotion.luau` (`updateDefault`) |

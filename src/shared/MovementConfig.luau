@@ -54,6 +54,11 @@ MovementConfig.Movement = {
 	SprintAcceleration = 16, -- do trote até a corrida (12 a 21 em ~0,55 s)
 	Deceleration = 40, -- soltando o direcional (12 a 0 em ~0,3 s)
 	CoverAcceleration = 9, -- deslizando na cobertura
+	-- Rumo (sem mirar): a direção do movimento gira junto com o corpo, sem deslizar de lado.
+	MinTurnRate = math.rad(90), -- giro mínimo (rad/s), para o fim da curva não ficar arrastado
+	TurnSlowdown = 0.35, -- fração da velocidade perdida numa curva de 180° (proporcional ao ângulo)
+	ReverseAngle = math.rad(135), -- acima disso é "inverter": freia antes de virar
+	ReverseSpeed = 2.5, -- abaixo desta velocidade já pode girar no lugar
 	AllowJump = false, -- o gênero não usa pulo; a transposição é pela cobertura
 }
 

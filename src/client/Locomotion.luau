@@ -348,29 +348,69 @@ local function updateDefault(dt: number, h: Humanoid, r: BasePart)
 	local speed = (if aiming then MoveCfg.AimWalkSpeed elseif sprinting then MoveCfg.SprintSpeed else MoveCfg.WalkSpeed)
 		* speedFactor()
 
-	-- Peso: a velocidade persegue o alvo em vez de mudar na hora. Trocar de direção
-	-- passa por uma velocidade menor (o vetor corta a curva), como um corpo pesado.
-	local targetVel = if move.Magnitude > 0.05 then move * speed else Vector3.zero
-	local rate = if targetVel.Magnitude < moveVel.Magnitude - 0.1
-		then MoveCfg.Deceleration
-		elseif sprinting then MoveCfg.SprintAcceleration
-		else MoveCfg.Acceleration
-	-- Aceleração constante: anda no máximo `rate * dt` em direção ao alvo por quadro
-	local delta = targetVel - moveVel
-	local maxStep = rate * dt
-	moveVel = if delta.Magnitude <= maxStep then targetVel else moveVel + delta.Unit * maxStep
+	local wantsMove = move.Magnitude > 0.05
 	local currentSpeed = moveVel.Magnitude
-	h.WalkSpeed = currentSpeed
-	h:Move(if currentSpeed > 0.01 then moveVel / currentSpeed else Vector3.zero, false)
 
 	if aiming or firing then
+		-- Mirando: o corpo olha para a mira e o movimento é livre em qualquer direção
+		-- (strafe). A velocidade persegue o alvo com aceleração constante.
+		local targetVel = if wantsMove then move * speed else Vector3.zero
+		local rate = if targetVel.Magnitude < currentSpeed - 0.1
+			then MoveCfg.Deceleration
+			else MoveCfg.Acceleration
+		local delta = targetVel - moveVel
+		local maxStep = rate * dt
+		moveVel = if delta.Magnitude <= maxStep then targetVel else moveVel + delta.Unit * maxStep
 		local forward = CameraController.getFlatBasis()
 		face(forward, dt, MoveCfg.TurnSpeed * 2.5)
-	elseif currentSpeed > 0.5 then
-		-- Correndo, o corpo vira mais devagar
-		local turn = if sprinting then MoveCfg.TurnSpeed * 0.7 else MoveCfg.TurnSpeed
-		face(if move.Magnitude > 0.1 then move:Lerp(moveVel.Unit, 0.5) else moveVel, dt, turn)
+	else
+		-- Sem mirar, o movimento segue a direção do corpo (rumo): o rumo gira de forma
+		-- suave até a direção pedida e a velocidade vai sempre para onde o corpo olha.
+		-- Assim a direção muda junto com a animação, sem deslizar de lado.
+		local heading = if currentSpeed > 0.3
+			then moveVel / currentSpeed
+			else CoverQuery.flat(r.CFrame.LookVector).Unit
+		local targetSpeed = if wantsMove then speed else 0
+		if wantsMove then
+			local desired = move.Unit
+			local angle = math.acos(math.clamp(heading:Dot(desired), -1, 1))
+			if angle > MoveCfg.ReverseAngle and currentSpeed > MoveCfg.ReverseSpeed then
+				-- Inverter a direção: freia até quase parar antes de virar
+				targetSpeed = 0
+			else
+				local turnRate = if sprinting then MoveCfg.TurnSpeed * 0.7 else MoveCfg.TurnSpeed
+				if currentSpeed <= MoveCfg.ReverseSpeed then
+					turnRate *= 2 -- parado ou quase: gira no lugar mais rápido
+				end
+				local step = math.max(angle * (1 - math.exp(-turnRate * dt)), MoveCfg.MinTurnRate * dt)
+				if step >= angle then
+					heading = desired
+				else
+					-- Gira em torno do eixo vertical, para o lado mais curto
+					local side = if heading:Cross(desired).Y >= 0 then 1 else -1
+					heading = (CFrame.Angles(0, side * step, 0) * heading).Unit
+				end
+				-- Curvas fechadas perdem um pouco de velocidade (peso)
+				targetSpeed *= 1 - MoveCfg.TurnSlowdown * math.clamp(angle / math.pi, 0, 1)
+			end
+		end
+		local rate = if targetSpeed < currentSpeed - 0.1
+			then MoveCfg.Deceleration
+			elseif sprinting then MoveCfg.SprintAcceleration
+			else MoveCfg.Acceleration
+		local newSpeed = if targetSpeed > currentSpeed
+			then math.min(targetSpeed, currentSpeed + rate * dt)
+			else math.max(targetSpeed, currentSpeed - rate * dt)
+		moveVel = heading * newSpeed
+		if wantsMove or newSpeed > 0.5 then
+			-- O corpo acompanha exatamente o rumo
+			face(heading, dt, 1000)
+		end
 	end
+
+	currentSpeed = moveVel.Magnitude
+	h.WalkSpeed = currentSpeed
+	h:Move(if currentSpeed > 0.01 then moveVel / currentSpeed else Vector3.zero, false)
 end
 
 local function updateRoll(dt: number, h: Humanoid)
