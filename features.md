@@ -293,3 +293,23 @@ As barras sobre os bonecos (feature 9) ficaram menores e só aparecem quando imp
 | O quê | Onde |
 | --- | --- |
 | Foco pela mira, linha de visão, vizinhos, transições (`LINGER`, `NEIGHBOR_*`, `FADE_*`) | `src/client/TargetBars.luau` (`step`, `focusedTarget`, `hasLineOfSight`) |
+
+## 15. Marcador de cobertura fluido, com linha de ligação
+
+- **PR:** [#15](https://github.com/thurzintrembala/TheUnion/pull/15) · branch `claude/project-thread-5chvts-marcador-fluido`
+
+O marcador em "U" não salta mais entre posições exatas: ele corre suavemente pela
+cobertura sugerida conforme o mouse se move.
+
+- O alvo é recalculado 30 vezes por segundo (antes 10) e o marcador desliza até ele com
+  suavização exponencial. Saltos grandes (outra cobertura longe) e o primeiro aparecimento
+  vão direto, sem atravessar o mapa.
+- Perdas breves do alvo (até 0,12 s) não fazem o marcador piscar; ele aparece e some com
+  um fade curto.
+- Uma linha de 1 px, laranja e translúcida, sai do centro do personagem e liga na base do
+  marcador, mais apagada perto do personagem. É só um detalhe visual.
+
+| O quê | Onde |
+| --- | --- |
+| Suavização, fade e linha de ligação (`GLIDE`, `SNAP_DISTANCE`, `FADE`, `LOST_GRACE`, `LINK_*`) | `src/client/Hud.luau` (`render`, `drawLink`, `setTarget`) |
+| Frequência de atualização do alvo e da quina, origem da linha | `src/client/Locomotion.luau` (`step`) |

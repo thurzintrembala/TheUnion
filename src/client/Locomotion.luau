@@ -626,7 +626,7 @@ local function step(dt: number)
 
 	local now = os.clock()
 	if now >= targetRefresh then
-		targetRefresh = now + 0.1
+		targetRefresh = now + 1 / 30
 		refreshTarget(r)
 	end
 	-- Na borda da cobertura, empurrando para fora: o marcador mostra onde o personagem
@@ -637,7 +637,7 @@ local function step(dt: number)
 		local lateral = worldMove():Dot(CoverQuery.tangent(edgeSpot.normal))
 		if lateral * coverEdge > 0.3 then
 			if now >= cornerRefresh then
-				cornerRefresh = now + 0.1
+				cornerRefresh = now + 1 / 30
 				cornerTarget = CoverQuery.aroundCorner(r.Position, edgeSpot.normal, coverEdge, groundY(), rootHeight)
 			end
 			shownTarget = cornerTarget or shownTarget
@@ -650,7 +650,7 @@ local function step(dt: number)
 	if shownTarget and (state == "Default" or state == "Cover") then
 		-- Base do marcador no chão, logo à frente da face da cobertura
 		local face = shownTarget.facePoint + shownTarget.normal * 0.35
-		Hud.setTarget(Vector3.new(face.X, shownTarget.groundY, face.Z))
+		Hud.setTarget(Vector3.new(face.X, shownTarget.groundY, face.Z), r)
 	else
 		Hud.setTarget(nil)
 	end
