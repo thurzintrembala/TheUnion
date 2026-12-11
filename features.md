@@ -256,3 +256,21 @@ O recuo da câmera ficou mais leve e continua voltando sozinho ao parar de atira
 | Abertura por disparo, velocidade de fechamento, recuo de cada arma | `src/shared/WeaponConfig.luau` (`bloomPerShot`, `bloomMax`, `bloomRecovery`, `recoil`) |
 | Fechamento exponencial da abertura (`bloom`) | `src/client/CombatClient.luau` (`step`) |
 | Mira suavizada (abre rápido, fecha junto) e atualizada depois do combate | `src/client/Crosshair.luau` (`shownRadius`, `BindToRenderStep`) |
+
+## 13. HUD presa ao ombro, pequena e minimalista
+
+- **PR:** [#13](https://github.com/thurzintrembala/TheUnion/pull/13) · branch `claude/project-thread-5chvts-hud-ombro`
+
+A HUD de combate saiu dos cantos da tela e passou a acompanhar o personagem: fica ao lado
+do ombro em que a câmera está (troca de lado junto com o ombro, tecla Q), na altura do
+peito, abaixo da mira, seguindo o movimento com suavização. Ficou com ~130 × 46 px:
+
+- escudo (barra fina segmentada) por cima da vida (linha vermelha);
+- munição do pente e da reserva (∞ na pistola), barra de recarga;
+- silhuetas pequenas das três armas, com a da mão em laranja.
+
+Sem nome do jogador e sem números de escudo/vida, para ficar limpa.
+
+| O quê | Onde |
+| --- | --- |
+| Layout compacto, posição presa ao ombro (`SIDE_OFFSET`, `UP_OFFSET`, `GAP`, `FOLLOW`) | `src/client/CombatHud.luau` (`placePanel`, `build`) |
