@@ -616,7 +616,13 @@ local function step(dt: number)
 		refreshTarget(r)
 	end
 	local shownTarget = target
-	Hud.setTarget(if shownTarget and (state == "Default" or state == "Cover") then shownTarget.facePoint else nil)
+	if shownTarget and (state == "Default" or state == "Cover") then
+		-- Base do marcador no chão, logo à frente da face da cobertura
+		local face = shownTarget.facePoint + shownTarget.normal * 0.35
+		Hud.setTarget(Vector3.new(face.X, shownTarget.groundY, face.Z))
+	else
+		Hud.setTarget(nil)
+	end
 	Hud.setHint(hintText())
 
 	local spot = cover

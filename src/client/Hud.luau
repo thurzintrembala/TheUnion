@@ -7,12 +7,16 @@ local Players = game:GetService("Players")
 
 local Hud = {}
 
+local MARKER_WIDTH = 2.2 -- studs
+local MARKER_HEIGHT = 0.9 -- studs
+local MARKER_FLARE = 14 -- graus que cada haste abre para fora
+local MARKER_COLOR = Color3.fromRGB(255, 140, 40)
+
 local gui: ScreenGui
 local reticle: Frame
 local hint: TextLabel
 local markerAttachment: Attachment
 local markerGui: BillboardGui
-local markerLabel: TextLabel
 
 local function dot(parent: Instance, size: UDim2, position: UDim2): Frame
 	local frame = Instance.new("Frame")
@@ -65,8 +69,11 @@ function Hud.start()
 	markerAttachment.Name = "CoverTargetMarker"
 	markerAttachment.Parent = workspace.Terrain
 
+	-- Marcador em "U" no pé da cobertura: base horizontal e hastes curtas, levemente
+	-- abertas. O tamanho é em studs, então ele diminui com a distância como um objeto do mundo.
 	markerGui = Instance.new("BillboardGui")
-	markerGui.Size = UDim2.fromOffset(48, 48)
+	markerGui.Name = "CoverTargetMarker"
+	markerGui.Size = UDim2.fromScale(MARKER_WIDTH, MARKER_HEIGHT)
 	markerGui.AlwaysOnTop = true
 	markerGui.LightInfluence = 0
 	markerGui.Adornee = markerAttachment
@@ -74,24 +81,38 @@ function Hud.start()
 	markerGui.ResetOnSpawn = false
 	markerGui.Parent = playerGui
 
-	markerLabel = Instance.new("TextLabel")
-	markerLabel.Size = UDim2.fromScale(1, 1)
-	markerLabel.BackgroundTransparency = 1
-	markerLabel.Font = Enum.Font.GothamBlack
-	markerLabel.TextScaled = true
-	markerLabel.Text = "⌄"
-	markerLabel.TextColor3 = Color3.fromRGB(255, 140, 40)
-	markerLabel.TextStrokeTransparency = 0.3
-	markerLabel.Parent = markerGui
+	local function bar(name: string, size: UDim2, position: UDim2, anchor: Vector2, rotation: number)
+		local frame = Instance.new("Frame")
+		frame.Name = name
+		frame.AnchorPoint = anchor
+		frame.Size = size
+		frame.Position = position
+		frame.Rotation = rotation
+		frame.BackgroundColor3 = MARKER_COLOR
+		frame.BorderSizePixel = 0
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.new(0, 0, 0)
+		stroke.Transparency = 0.45
+		stroke.Thickness = 1
+		stroke.Parent = frame
+		frame.Parent = markerGui
+	end
+	local thickness = 0.16 -- espessura das linhas, em fração da altura do marcador
+	-- Base
+	bar("Base", UDim2.fromScale(0.86, thickness), UDim2.fromScale(0.5, 1), Vector2.new(0.5, 1), 0)
+	-- Hastes curtas, abertas para fora
+	bar("Left", UDim2.fromScale(thickness * MARKER_HEIGHT / MARKER_WIDTH, 0.62), UDim2.fromScale(0.07, 1), Vector2.new(0, 1), -MARKER_FLARE)
+	bar("Right", UDim2.fromScale(thickness * MARKER_HEIGHT / MARKER_WIDTH, 0.62), UDim2.fromScale(0.93, 1), Vector2.new(1, 1), MARKER_FLARE)
 end
 
--- Mostra o marcador sobre a posição alvo (ou esconde com nil).
+-- Mostra o marcador com a base no ponto dado, normalmente o chão junto à face da
+-- cobertura (ou esconde com nil).
 function Hud.setTarget(position: Vector3?)
 	if not markerGui then
 		return
 	end
 	if position then
-		markerAttachment.WorldPosition = position + Vector3.new(0, 1.2, 0)
+		markerAttachment.WorldPosition = position + Vector3.new(0, MARKER_HEIGHT / 2 + 0.05, 0)
 		markerGui.Enabled = true
 	else
 		markerGui.Enabled = false
