@@ -240,3 +240,19 @@ Polimento do marcador em "U" (feature 2):
 | Raio da câmera que atravessa a cobertura atual (`skipRadius`) | `src/client/CoverQuery.luau` (`fromCamera`) |
 | Alvo na cobertura (origem do caminho afastada da parede) e marcador da quina | `src/client/Locomotion.luau` (`refreshTarget`, `step`, `cornerTarget`) |
 | Linhas do "U" sem contorno | `src/client/Hud.luau` (`Hud.start`) |
+
+## 12. Recuo leve e abertura da mira a cada disparo
+
+- **PR:** [#12](https://github.com/thurzintrembala/TheUnion/pull/12) · branch `claude/project-thread-5chvts-recuo`
+
+Cada disparo abre um pouco a mira (imprecisão) e ela começa a fechar logo em seguida, de
+forma exponencial e suave. Nas armas automáticas a mira "pulsa" a cada tiro, abrindo antes
+de fechar tudo. A abertura desenhada é a mesma dispersão usada nos projéteis, e a mira é
+atualizada no mesmo quadro do disparo (logo depois do combate), então fica sincronizada.
+O recuo da câmera ficou mais leve e continua voltando sozinho ao parar de atirar.
+
+| O quê | Onde |
+| --- | --- |
+| Abertura por disparo, velocidade de fechamento, recuo de cada arma | `src/shared/WeaponConfig.luau` (`bloomPerShot`, `bloomMax`, `bloomRecovery`, `recoil`) |
+| Fechamento exponencial da abertura (`bloom`) | `src/client/CombatClient.luau` (`step`) |
+| Mira suavizada (abre rápido, fecha junto) e atualizada depois do combate | `src/client/Crosshair.luau` (`shownRadius`, `BindToRenderStep`) |

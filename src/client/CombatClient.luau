@@ -376,7 +376,9 @@ local function step(dt: number)
 	local now = os.clock()
 
 	if weapon then
-		bloom = math.max(bloom - weapon.bloomRecovery * dt, 0)
+		-- Fecha logo depois de cada disparo, de forma exponencial (suave); nas automáticas
+		-- cada tiro abre de novo antes de fechar tudo, num "pulso" contínuo.
+		bloom *= math.exp(-weapon.bloomRecovery * dt)
 	end
 	local untilTime = reloadUntil
 	if untilTime and now >= untilTime then
