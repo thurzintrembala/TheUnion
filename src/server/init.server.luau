@@ -8,9 +8,11 @@ local DevCoverCourse = require(script:WaitForChild("DevCoverCourse"))
 local StandardCharacter = require(script:WaitForChild("StandardCharacter"))
 local Inventory = require(script:WaitForChild("Inventory"))
 local GearVisuals = require(script:WaitForChild("GearVisuals"))
+local PlayerStats = require(script:WaitForChild("PlayerStats"))
 
 Inventory.start()
 GearVisuals.start()
+PlayerStats.start()
 StandardCharacter.start()
 
 MovementReplication.start()
