@@ -25,6 +25,8 @@ export type PoseState = {
 	aim: boolean,
 	lean: number,
 	rollStart: number?,
+	vaultStart: number?,
+	vaultHeight: number?,
 }
 
 type MotorSlot = {
@@ -45,6 +47,7 @@ type Rig = {
 	crouch: number,
 	coverHunch: number,
 	torsoPitch: number, -- inclinação total do tronco (raiz + cintura), lida pelo WeaponPose
+	vaultReach: number, -- 0..1: braços esticados para o topo do obstáculo (WeaponPose)
 	lean: number,
 	hunch: number,
 }
@@ -78,6 +81,7 @@ local function getRig(character: Model): Rig
 		crouch = 0,
 		coverHunch = 0,
 		torsoPitch = 0,
+		vaultReach = 0,
 		lean = 0,
 		hunch = 0,
 	}
@@ -109,12 +113,16 @@ local function stateFromAttributes(character: Model): PoseState
 	local pose = character:GetAttribute(Attr.Pose)
 	local lean = character:GetAttribute(Attr.Lean)
 	local rollStart = character:GetAttribute(Attr.RollStart)
+	local vaultStart = character:GetAttribute(Attr.VaultStart)
+	local vaultHeight = character:GetAttribute(Attr.VaultHeight)
 	return {
 		pose = if typeof(pose) == "string" then pose else "Default",
 		low = character:GetAttribute(Attr.Low) == true,
 		aim = character:GetAttribute(Attr.Aim) == true,
 		lean = if typeof(lean) == "number" then lean else 0,
 		rollStart = if typeof(rollStart) == "number" then rollStart else nil,
+		vaultStart = if typeof(vaultStart) == "number" then vaultStart else nil,
+		vaultHeight = if typeof(vaultHeight) == "number" then vaultHeight else nil,
 	}
 end
 
@@ -130,7 +138,6 @@ local function updateRig(rig: Rig, state: PoseState, dt: number, now: number)
 	local inCover = state.pose == "Cover"
 	local targetCrouch = if inCover and state.low
 		then (if state.aim then PoseCfg.AimCrouch else 1)
-		elseif state.pose == "Vault" then 0.6
 		else 0
 	local targetCoverHunch = if inCover and state.low and not state.aim then 1 else 0
 	local targetLean = if inCover and state.aim then state.lean else 0
@@ -167,15 +174,67 @@ local function updateRig(rig: Rig, state: PoseState, dt: number, now: number)
 		end
 	end
 
+	-- Transpor. Mureta baixa: tronco à frente, mão no topo, pernas encolhidas passando de
+	-- lado e aterrissagem agachada. Obstáculo alto: braços no topo, pernas empurrando a
+	-- parede, corpo curvado passando por cima e queda amortecida do outro lado.
+	local vaultPitch, vaultRoll, vaultHip, vaultKnee, vaultCrouch, reach = 0, 0, 0, 0, 0, 0
+	if state.pose == "Vault" and state.vaultStart then
+		local height = state.vaultHeight or 3
+		local cover = MovementConfig.Cover
+		local mantle = height > cover.MantleHeight
+		local duration = if mantle then cover.MantleDuration else cover.VaultDuration
+		local p = math.clamp((now - state.vaultStart) / duration, 0, 1)
+		if mantle then
+			if p < 0.42 then
+				local q = p / 0.42
+				reach = math.min(1, q * 3)
+				vaultPitch = -math.rad(12) * q
+				vaultHip = math.rad(65) * math.sin(math.pi * q)
+				vaultKnee = -math.rad(85) * math.sin(math.pi * q)
+			elseif p < 0.78 then
+				local q = (p - 0.42) / 0.36
+				reach = 1 - 0.6 * q
+				vaultPitch = -math.rad(12) - math.rad(38) * math.sin(math.pi * q)
+				vaultHip = math.rad(100) * math.sin(math.pi * math.min(q + 0.25, 1))
+				vaultKnee = -math.rad(125) * math.sin(math.pi * math.min(q + 0.25, 1))
+			else
+				local q = (p - 0.78) / 0.22
+				reach = 0.4 * (1 - q)
+				vaultPitch = -math.rad(12) * (1 - q)
+				vaultCrouch = 0.65 * math.sin(math.pi * q)
+			end
+		else
+			if p < 0.3 then
+				local q = p / 0.3
+				reach = 0.8 * q
+				vaultPitch = -math.rad(25) * q
+				vaultCrouch = 0.3 * q
+			elseif p < 0.65 then
+				local q = (p - 0.3) / 0.35
+				reach = 0.8 * (1 - q)
+				vaultPitch = -math.rad(25)
+				vaultRoll = math.rad(22) * math.sin(math.pi * q)
+				vaultHip = math.rad(85) * math.sin(math.pi * q)
+				vaultKnee = -math.rad(110) * math.sin(math.pi * q)
+				vaultCrouch = 0.3 * (1 - q)
+			else
+				local q = (p - 0.65) / 0.35
+				vaultPitch = -math.rad(25) * (1 - q)
+				vaultCrouch = 0.5 * math.sin(math.pi * q)
+			end
+		end
+	end
+	rig.vaultReach = reach
+
 	local hasKnees = rig.leftKnee ~= nil
 	local crouchDrop = if hasKnees then PoseCfg.CrouchDrop else PoseCfg.CrouchDrop * 0.4
-	local drop = rig.crouch * crouchDrop + tuck * 1.1 + rise * 0.6 - lift
-	local pitch = -rig.hunch * PoseCfg.TravelHunch - rig.crouch * math.rad(10) + rollAngle
+	local drop = (rig.crouch + vaultCrouch) * crouchDrop + tuck * 1.1 + rise * 0.6 - lift
+	local pitch = -rig.hunch * PoseCfg.TravelHunch - rig.crouch * math.rad(10) + rollAngle + vaultPitch
 
 	apply(
 		rig.root,
 		CFrame.new(rig.lean * PoseCfg.LeanOffset, -drop, 0)
-			* CFrame.Angles(pitch, 0, -rig.lean * PoseCfg.LeanTilt)
+			* CFrame.Angles(pitch, 0, -rig.lean * PoseCfg.LeanTilt + vaultRoll)
 	)
 
 	-- Tronco curvado sobre a cobertura baixa (só R15: cintura e pescoço)
@@ -189,8 +248,9 @@ local function updateRig(rig: Rig, state: PoseState, dt: number, now: number)
 	rig.torsoPitch = pitch + waistPitch
 
 	if hasKnees then
-		local hip = rig.crouch * PoseCfg.HipBend + tuck * math.rad(80) + rise * math.rad(45) - legsBack * math.rad(25)
-		local knee = rig.crouch * PoseCfg.KneeBend - tuck * math.rad(110) - rise * math.rad(70)
+		local hip = (rig.crouch + vaultCrouch) * PoseCfg.HipBend + tuck * math.rad(80) + rise * math.rad(45)
+			- legsBack * math.rad(25) + vaultHip
+		local knee = (rig.crouch + vaultCrouch) * PoseCfg.KneeBend - tuck * math.rad(110) - rise * math.rad(70) + vaultKnee
 		apply(rig.leftHip, CFrame.Angles(hip, 0, 0))
 		apply(rig.rightHip, CFrame.Angles(hip, 0, 0))
 		apply(rig.leftKnee, CFrame.Angles(knee, 0, 0))
@@ -203,6 +263,12 @@ end
 function Pose.getTorsoPitch(character: Model): number
 	local rig = rigs[character]
 	return if rig then rig.torsoPitch else 0
+end
+
+-- 0..1: quanto os braços devem se esticar para o topo do obstáculo ao transpor.
+function Pose.getVaultReach(character: Model): number
+	local rig = rigs[character]
+	return if rig then rig.vaultReach else 0
 end
 
 function Pose.setLocal(state: PoseState)

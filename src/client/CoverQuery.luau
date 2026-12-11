@@ -25,6 +25,9 @@ export type Spot = {
 export type VaultPlan = {
 	land: Vector3, -- posição final do HumanoidRootPart
 	topY: number, -- topo da cobertura
+	height: number, -- altura do obstáculo acima do chão
+	nearFace: Vector3, -- ponto da face de cá (no chão do lado de cá)
+	farFace: Vector3, -- ponto da face de lá
 }
 
 local CoverQuery = {}
@@ -283,14 +286,25 @@ function CoverQuery.insideCorner(rootPosition: Vector3, normal: Vector3, side: n
 	return nil
 end
 
--- Transpor uma cobertura baixa: mede a espessura e acha onde aterrissar do outro lado.
+-- Duração da transposição pela altura do obstáculo.
+function CoverQuery.vaultDuration(height: number): number
+	return if height > CoverCfg.MantleHeight then CoverCfg.MantleDuration else CoverCfg.VaultDuration
+end
+
+-- Transpor uma cobertura: mede a espessura e a altura e acha onde aterrissar do outro
+-- lado. Vale para muretas baixas e para obstáculos até `VaultMaxHeight` (um pouco mais
+-- altos que o personagem).
 function CoverQuery.planVault(spot: Spot, rootHeight: number): VaultPlan?
-	if not spot.low then
-		return nil
-	end
 	local n = spot.normal
 	local reach = CoverCfg.VaultMaxThickness + 1.5
 	local waist = Vector3.new(spot.facePoint.X, spot.groundY + CoverCfg.WaistHeight, spot.facePoint.Z)
+
+	-- Alto demais: a face continua acima da altura máxima
+	local above = Vector3.new(waist.X, spot.groundY + CoverCfg.VaultMaxHeight + 0.2, waist.Z) + n * 0.5
+	if workspace:Raycast(above, -n * 1.5, params()) then
+		return nil
+	end
+
 	local backOrigin = waist - n * reach
 	local back = workspace:Raycast(backOrigin, n * reach, params())
 	if not back then
@@ -302,17 +316,27 @@ function CoverQuery.planVault(spot: Spot, rootHeight: number): VaultPlan?
 	end
 
 	local middle = waist - n * (thickness / 2)
+	local startY = spot.groundY + CoverCfg.VaultMaxHeight + 1
 	local top = workspace:Raycast(
-		Vector3.new(middle.X, spot.groundY + CoverCfg.HighCoverHeight + 1, middle.Z),
-		Vector3.new(0, -(CoverCfg.HighCoverHeight + 1), 0),
+		Vector3.new(middle.X, startY, middle.Z),
+		Vector3.new(0, -(CoverCfg.VaultMaxHeight + 1), 0),
 		params()
 	)
 	if not top then
 		return nil
 	end
+	local height = top.Position.Y - spot.groundY
+	if height < 0.5 or height > CoverCfg.VaultMaxHeight then
+		return nil
+	end
+
+	-- Espaço livre em cima do obstáculo para passar o corpo
+	if workspace:Raycast(top.Position + Vector3.new(0, 0.1, 0), Vector3.new(0, 3, 0), params()) then
+		return nil
+	end
 
 	local landFlat = CoverQuery.flat(back.Position) - n * (CoverCfg.Standoff + 0.4)
-	local landGround = CoverQuery.groundBelow(Vector3.new(landFlat.X, top.Position.Y + 1, landFlat.Z), 10)
+	local landGround = CoverQuery.groundBelow(Vector3.new(landFlat.X, top.Position.Y + 1, landFlat.Z), 12)
 	if not landGround or math.abs(landGround - spot.groundY) > 4 then
 		return nil
 	end
@@ -328,7 +352,13 @@ function CoverQuery.planVault(spot: Spot, rootHeight: number): VaultPlan?
 		return nil
 	end
 
-	return { land = land, topY = top.Position.Y }
+	return {
+		land = land,
+		topY = top.Position.Y,
+		height = height,
+		nearFace = Vector3.new(spot.facePoint.X, spot.groundY, spot.facePoint.Z),
+		farFace = Vector3.new(back.Position.X, spot.groundY, back.Position.Z),
+	}
 end
 
 return CoverQuery

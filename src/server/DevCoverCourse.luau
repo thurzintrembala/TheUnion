@@ -73,6 +73,10 @@ function DevCoverCourse.buildIfNoCover()
 	block(folder, "Corner_L1", Vector3.new(12, 3, 1.5), at(26, -60, 3), LOW_COLOR, true)
 	block(folder, "Corner_L2", Vector3.new(1.5, 3, 10), at(31.25, -54.25, 3), LOW_COLOR, true)
 
+	-- Obstáculos para transpor: médio (escala) e um pouco mais alto que o personagem
+	block(folder, "VaultWall_Mid", Vector3.new(8, 4.5, 1.5), at(-36, -20, 4.5), LOW_COLOR, true)
+	block(folder, "VaultWall_Tall", Vector3.new(8, 6, 1.5), at(-36, -32, 6), HIGH_COLOR, true)
+
 	folder.Parent = workspace
 end
 

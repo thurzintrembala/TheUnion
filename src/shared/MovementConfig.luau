@@ -12,6 +12,8 @@ MovementConfig.CoverTag = "Cover"
 -- Nome da pasta de RemoteEvents criada pelo servidor em ReplicatedStorage.
 MovementConfig.RemotesFolder = "MovementRemotes"
 MovementConfig.StateRemote = "MovementState"
+-- Grupo de colisão do corpo enquanto transpõe (não colide com o cenário).
+MovementConfig.VaultCollisionGroup = "TU_Vaulting"
 
 -- Atributos replicados no Character para que todos os clientes desenhem a pose.
 MovementConfig.Attributes = {
@@ -20,6 +22,8 @@ MovementConfig.Attributes = {
 	Aim = "TU_Aim", -- mirando
 	Lean = "TU_Lean", -- -1 esquerda, 0 nada, 1 direita (espiar por um canto)
 	RollStart = "TU_RollStart", -- workspace:GetServerTimeNow() do início do rolamento
+	VaultStart = "TU_VaultStart", -- workspace:GetServerTimeNow() do início da transposição
+	VaultHeight = "TU_VaultHeight", -- altura do obstáculo transposto (studs)
 }
 
 MovementConfig.Keys = {
@@ -100,7 +104,12 @@ MovementConfig.Cover = {
 	EdgeProbe = 1.1, -- quanto à frente olhar para detectar o fim da cobertura
 	ExitHoldTime = 0.3, -- segurar "para trás" por este tempo sai da cobertura
 	VaultMaxThickness = 4,
-	VaultDuration = 0.5,
+	-- Transpor: muretas baixas num salto apoiado; obstáculos mais altos (até um pouco
+	-- acima da cabeça, o personagem tem ~5,2 studs) escalando com as mãos no topo.
+	VaultMaxHeight = 6.2,
+	MantleHeight = 3.6, -- acima disto, escala em vez de saltar por cima
+	VaultDuration = 0.6,
+	MantleDuration = 1.1,
 	TravelArriveRadius = 0.7,
 	CornerStepOut = 1.0,
 }

@@ -47,6 +47,7 @@ local WRIST_YAW = 33
 local RAISE_EXTRA = 12
 local LEFT_YAW = -62
 local LEFT_ELBOW = 14
+local REACH_UP = 150 -- braços ao transpor (graus acima da posição de descanso)
 
 
 local function getArms(character: Model): Arms
@@ -76,7 +77,7 @@ local function set(joint: Joint?, pose: CFrame)
 	end
 end
 
-local function update(arms: Arms, raised: boolean, targetPitch: number, torsoPitch: number, dt: number)
+local function update(arms: Arms, raised: boolean, targetPitch: number, torsoPitch: number, reach: number, dt: number)
 	local a = 1 - math.exp(-16 * dt)
 	arms.raise += ((if raised then 1 else 0) - arms.raise) * a
 	local wanted = if raised then targetPitch else LOW_PITCH
@@ -86,10 +87,16 @@ local function update(arms: Arms, raised: boolean, targetPitch: number, torsoPit
 	-- Com o tronco inclinado (agachado, curvado), os braços compensam para a arma
 	-- continuar na mira; com a arma baixa, a compensação é parcial.
 	local up = math.rad(90 + RAISE_EXTRA) + pitch - torsoPitch * (0.4 + 0.6 * arms.raise)
-	set(arms.rightShoulder, CFrame.Angles(0, math.rad(RIGHT_YAW), 0) * CFrame.Angles(up, 0, 0))
+	-- Transpondo: os dois braços esticam para a frente e para cima (mãos no topo)
+	local reachUp = math.rad(REACH_UP)
+	local upRight = up + (reachUp - up) * reach
+	local upLeft = (up - math.rad(4)) + (reachUp - (up - math.rad(4))) * reach
+	local rightYaw = math.rad(RIGHT_YAW) * (1 - reach)
+	local leftYaw = math.rad(LEFT_YAW) * (1 - reach)
+	set(arms.rightShoulder, CFrame.Angles(0, rightYaw, 0) * CFrame.Angles(upRight, 0, 0))
 	set(arms.rightElbow, CFrame.identity)
 	set(arms.rightWrist, CFrame.Angles(0, 0, math.rad(WRIST_YAW)) * CFrame.Angles(math.rad(-RAISE_EXTRA), 0, 0))
-	set(arms.leftShoulder, CFrame.Angles(0, math.rad(LEFT_YAW), 0) * CFrame.Angles(up - math.rad(4), 0, 0))
+	set(arms.leftShoulder, CFrame.Angles(0, leftYaw, 0) * CFrame.Angles(upLeft, 0, 0))
 	set(arms.leftElbow, CFrame.Angles(math.rad(LEFT_ELBOW), 0, 0))
 	set(arms.leftWrist, CFrame.identity)
 end
@@ -110,11 +117,12 @@ function WeaponPose.start()
 					alive[character] = true
 					local arms = getArms(character)
 					local torsoPitch = Pose.getTorsoPitch(character)
+					local reach = Pose.getVaultReach(character)
 					if player == localPlayer then
-						update(arms, localRaised, CameraController.getPitch(), torsoPitch, dt)
+						update(arms, localRaised, CameraController.getPitch(), torsoPitch, reach, dt)
 					else
 						local aiming = character:GetAttribute(MovementConfig.Attributes.Aim) == true
-						update(arms, aiming, 0, torsoPitch, dt)
+						update(arms, aiming, 0, torsoPitch, reach, dt)
 					end
 				end
 			end
