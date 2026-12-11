@@ -274,3 +274,22 @@ Sem nome do jogador e sem números de escudo/vida, para ficar limpa.
 | O quê | Onde |
 | --- | --- |
 | Layout compacto, posição presa ao ombro (`SIDE_OFFSET`, `UP_OFFSET`, `GAP`, `FOLLOW`) | `src/client/CombatHud.luau` (`placePanel`, `build`) |
+
+## 14. Informações dos inimigos só na mira, sem poluir a tela
+
+- **PR:** [#14](https://github.com/thurzintrembala/TheUnion/pull/14) · branch `claude/project-thread-5chvts-info-inimigos`
+
+As barras sobre os bonecos (feature 9) ficaram menores e só aparecem quando importam:
+
+- **Na mira:** o alvo sob a mira mostra nome, escudo segmentado sobre a vida e os valores.
+  Ao tirar a mira, começa a esmaecer quase na hora e some em menos de 0,8 s.
+- **Vizinhos fora de foco:** com um alvo na mira, os outros visíveis perto dele na tela
+  aparecem esmaecidos (30%) e menores, só com as barras.
+- **Atrás de parede:** sem linha de visão da câmera (cabeça e tronco), nada aparece. Se o
+  alvo observado some atrás de uma parede, a informação vai ficando transparente e some em
+  ~0,6 s (sempre menos de 1 s).
+- Ao abater, o TTK continua aparecendo por alguns segundos no alvo que estava na mira.
+
+| O quê | Onde |
+| --- | --- |
+| Foco pela mira, linha de visão, vizinhos, transições (`LINGER`, `NEIGHBOR_*`, `FADE_*`) | `src/client/TargetBars.luau` (`step`, `focusedTarget`, `hasLineOfSight`) |
