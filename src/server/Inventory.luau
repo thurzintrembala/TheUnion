@@ -125,6 +125,12 @@ function Inventory.getEquippedWeapon(player: Player, slot: string): (Item?, Roll
 	return item, inv.rolls[uid :: string], uid
 end
 
+-- Id do modelo de um item do jogador.
+function Inventory.getItemId(player: Player, uid: string): string?
+	local inv = inventories[player]
+	return if inv then inv.items[uid] else nil
+end
+
 -- Rolagem de qualquer arma do jogador.
 function Inventory.getRoll(player: Player, uid: string): Roll?
 	local inv = inventories[player]

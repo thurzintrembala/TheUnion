@@ -17,6 +17,7 @@ local Items = require(Shared:WaitForChild("Items"))
 local Rarity = require(Shared:WaitForChild("Rarity"))
 local StatsConfig = require(Shared:WaitForChild("StatsConfig"))
 local Talents = require(Shared:WaitForChild("Talents"))
+local WeaponMods = require(Shared:WaitForChild("WeaponMods"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 
 type Item = Items.Item
@@ -57,10 +58,21 @@ WeaponRolls.StatPool = {
 	{ key = "Stability", min = 0.08, max = 0.16 },
 } :: { StatRange }
 
--- Stats que só existem na arma (não somam no personagem). MagSize vem da bancada.
+-- Stats que só existem na arma (não somam no personagem). Vêm da bancada.
 WeaponRolls.WeaponOnly = {
-	MagSize = true,
+	MagSize = true, -- +% de capacidade do pente
+	Range = true, -- +% de alcance (alcance máximo e distâncias de queda do dano)
 } :: { [string]: boolean }
+
+-- Pisos dos stats somados (penalidades da bancada não podem zerar uma arma).
+WeaponRolls.Min = {
+	RateOfFire = -0.5,
+	ReloadSpeed = -0.6,
+	Accuracy = -0.5,
+	Stability = -0.5,
+	MagSize = -0.6,
+	Range = -0.5,
+} :: { [string]: number }
 
 local modifiers: { Modifier } = {}
 
@@ -175,6 +187,17 @@ function WeaponRolls.resolve(item: Item, roll: Roll?): (Weapon?, { [string]: num
 		stats[stat.key] = (stats[stat.key] or 0) + stat.value
 	end
 	weapon.damage = base.damage * roll.damage
+	-- Peças da bancada
+	if roll.mods then
+		for slot, id in roll.mods do
+			local mod = WeaponMods.get(id)
+			if mod and WeaponMods.fits(mod, slot, item.weaponClass) then
+				for key, value in mod.stats do
+					stats[key] = (stats[key] or 0) + value
+				end
+			end
+		end
+	end
 	local talent = Talents.get(roll.effect)
 	if talent and talent.modify then
 		talent.modify(weapon, stats, roll, item)
@@ -184,7 +207,14 @@ function WeaponRolls.resolve(item: Item, roll: Roll?): (Weapon?, { [string]: num
 	end
 	-- Stats só da arma
 	if stats.MagSize then
-		weapon.magSize = math.max(1, math.floor(weapon.magSize * (1 + stats.MagSize) + 0.5))
+		local value = math.max(stats.MagSize, WeaponRolls.Min.MagSize)
+		weapon.magSize = math.max(1, math.floor(weapon.magSize * (1 + value) + 0.5))
+	end
+	if stats.Range then
+		local factor = 1 + math.max(stats.Range, WeaponRolls.Min.Range)
+		weapon.range *= factor
+		weapon.falloffStart *= factor
+		weapon.falloffEnd *= factor
 	end
 
 	cache[roll] = { weapon = weapon, stats = stats }
@@ -202,6 +232,11 @@ function WeaponRolls.combine(base: { [string]: number }, weaponStats: { [string]
 	for key, limit in StatsConfig.Max do
 		if result[key] then
 			result[key] = math.min(result[key], limit)
+		end
+	end
+	for key, limit in WeaponRolls.Min do
+		if result[key] then
+			result[key] = math.max(result[key], limit)
 		end
 	end
 	return result

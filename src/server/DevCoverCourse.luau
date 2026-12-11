@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MovementConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MovementConfig"))
 local AmmoCrate = require(script.Parent:WaitForChild("AmmoCrate"))
+local Workbench = require(script.Parent:WaitForChild("Workbench"))
 
 local DevCoverCourse = {}
 
@@ -76,6 +77,8 @@ function DevCoverCourse.buildIfNoCover()
 
 	-- Caixa de munição perto do início
 	AmmoCrate.build(CFrame.new(-4, floorY, -10), folder)
+	-- Bancada de modificação ao lado, de frente para o início
+	Workbench.build(CFrame.new(5, floorY, -10) * CFrame.Angles(0, math.pi, 0), folder)
 
 	-- Obstáculos para transpor: médio (escala) e um pouco mais alto que o personagem
 	block(folder, "VaultWall_Mid", Vector3.new(8, 4.5, 1.5), at(-36, -20, 4.5), LOW_COLOR, true)
