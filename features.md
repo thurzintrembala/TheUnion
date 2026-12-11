@@ -58,3 +58,23 @@ espiar e rolar continuam funcionando.
 | Inicialização (antes da replicação de movimento) | `src/server/init.server.luau` |
 | Juntas do R15 como Motor6D **ou** AnimationConstraint (o R15 novo do Roblox) | `src/client/RigJoints.luau` |
 | Poses de cobertura/rolamento passam a funcionar com AnimationConstraint | `src/client/Pose.luau` (`findMotor`, `apply`) |
+
+## 4. Inventário e equipamentos
+
+- **PR:** [#3](https://github.com/thurzintrembala/TheUnion/pull/3) · branch `claude/project-thread-5chvts-inventario`
+
+Inventário autoritativo no servidor, com 7 peças vestíveis (máscara/capacete, colete,
+mochila, luvas, coldre, calças, botas), duas armas principais e uma secundária. Existe um
+único conjunto ("Vigília") e três armas (fuzil, escopeta, pistola), que todo jogador recebe
+já equipados. Itens desequipados vão para a mochila. Menu na tecla **I** (Select no gamepad).
+
+| O quê | Onde |
+| --- | --- |
+| Slots, nomes dos slots, tecla do menu, capacidade da mochila | `src/shared/InventoryConfig.luau` |
+| Catálogo de itens (conjunto Vigília + 3 armas) e equipamento inicial | `src/shared/Items.luau` |
+| Estado no servidor, equipar/desequipar/trocar, validação do remote, `onChanged` | `src/server/Inventory.luau` |
+| Leitura do estado no cliente (JSON no atributo `TU_Inventory`) e pedidos | `src/client/InventoryState.luau` |
+| Menu (equipamento, armas, mochila) | `src/client/InventoryMenu.luau` |
+| Construtores de UI reutilizados por menu/HUD/miras | `src/client/Ui.luau` |
+| `Input.bind` (teclas extras por sistema) | `src/client/Input.luau` |
+| `CameraController.setCursorFree` (cursor livre com menu aberto) | `src/client/CameraController.luau` |

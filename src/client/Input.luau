@@ -114,6 +114,21 @@ UserInputService.WindowFocusReleased:Connect(function()
 	stickLook = Vector2.zero
 end)
 
+-- Liga entradas extras a uma ação (usado por sistemas fora do movimento, como o
+-- inventário e o combate, que têm as teclas na própria configuração).
+function Input.bind(action: Action, inputs: { EnumItem })
+	for _, input in inputs do
+		local list = bindings[input]
+		if not list then
+			list = {}
+			bindings[input] = list
+		end
+		if not table.find(list, action) then
+			table.insert(list, action)
+		end
+	end
+end
+
 function Input.isDown(action: Action): boolean
 	return (down[action] or 0) > 0
 end

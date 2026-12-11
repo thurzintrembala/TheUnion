@@ -6,7 +6,9 @@ local MovementConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForC
 local MovementReplication = require(script:WaitForChild("MovementReplication"))
 local DevCoverCourse = require(script:WaitForChild("DevCoverCourse"))
 local StandardCharacter = require(script:WaitForChild("StandardCharacter"))
+local Inventory = require(script:WaitForChild("Inventory"))
 
+Inventory.start()
 StandardCharacter.start()
 
 MovementReplication.start()
