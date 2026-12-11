@@ -141,17 +141,35 @@ local function updateRig(rig: Rig, state: PoseState, dt: number, now: number)
 	rig.lean = smooth(rig.lean, targetLean, dt)
 	rig.hunch = smooth(rig.hunch, targetHunch, dt)
 
+	-- Rolamento em mergulho: 1) salta baixo com o corpo indo para a horizontal e as
+	-- pernas esticadas, 2) cai rolando encolhido, 3) levanta ainda um pouco agachado.
 	local rollAngle = 0
 	local tuck = 0
+	local lift = 0
+	local legsBack = 0
+	local rise = 0
 	if state.pose == "Roll" and state.rollStart then
-		local phase = math.clamp((now - state.rollStart) / MovementConfig.Roll.Duration, 0, 1)
-		rollAngle = -2 * math.pi * easeInOut(phase)
-		tuck = math.sin(math.pi * phase)
+		local roll = MovementConfig.Roll
+		local phase = math.clamp((now - state.rollStart) / roll.Duration, 0, 1)
+		if phase < roll.DiveEnd then
+			local q = phase / roll.DiveEnd
+			rollAngle = -(math.pi / 2) * math.sin(q * math.pi / 2)
+			lift = math.sin(math.pi * q) * roll.DiveLift
+			legsBack = math.sin(math.pi * q)
+		elseif phase < roll.RollEnd then
+			local q = (phase - roll.DiveEnd) / (roll.RollEnd - roll.DiveEnd)
+			rollAngle = -(math.pi / 2) - (3 * math.pi / 2) * easeInOut(q)
+			tuck = math.sin(math.pi * math.min(q * 1.15, 1))
+		else
+			local q = (phase - roll.RollEnd) / (1 - roll.RollEnd)
+			rollAngle = -2 * math.pi
+			rise = 1 - easeInOut(q) -- termina agachado e vai ficando de pé
+		end
 	end
 
 	local hasKnees = rig.leftKnee ~= nil
 	local crouchDrop = if hasKnees then PoseCfg.CrouchDrop else PoseCfg.CrouchDrop * 0.4
-	local drop = rig.crouch * crouchDrop + tuck * 1.1
+	local drop = rig.crouch * crouchDrop + tuck * 1.1 + rise * 0.6 - lift
 	local pitch = -rig.hunch * PoseCfg.TravelHunch - rig.crouch * math.rad(10) + rollAngle
 
 	apply(
@@ -171,8 +189,8 @@ local function updateRig(rig: Rig, state: PoseState, dt: number, now: number)
 	rig.torsoPitch = pitch + waistPitch
 
 	if hasKnees then
-		local hip = rig.crouch * PoseCfg.HipBend + tuck * math.rad(80)
-		local knee = rig.crouch * PoseCfg.KneeBend - tuck * math.rad(110)
+		local hip = rig.crouch * PoseCfg.HipBend + tuck * math.rad(80) + rise * math.rad(45) - legsBack * math.rad(25)
+		local knee = rig.crouch * PoseCfg.KneeBend - tuck * math.rad(110) - rise * math.rad(70)
 		apply(rig.leftHip, CFrame.Angles(hip, 0, 0))
 		apply(rig.rightHip, CFrame.Angles(hip, 0, 0))
 		apply(rig.leftKnee, CFrame.Angles(knee, 0, 0))

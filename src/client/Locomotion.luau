@@ -356,10 +356,10 @@ local function updateRoll(dt: number, h: Humanoid)
 		setState("Default")
 		return
 	end
-	-- Começa rápido e desacelera no fim
+	-- Sai em impulso (mergulho) e desacelera até levantar; a média dá `Distance`.
 	local phase = elapsed / RollCfg.Duration
 	local baseSpeed = RollCfg.Distance / RollCfg.Duration
-	h.WalkSpeed = baseSpeed * (1.35 - 0.7 * phase)
+	h.WalkSpeed = baseSpeed * (1.5 - phase)
 	h:Move(rollDir, false)
 	face(rollDir, dt, 40)
 end

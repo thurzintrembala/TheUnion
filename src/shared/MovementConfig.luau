@@ -54,9 +54,13 @@ MovementConfig.Movement = {
 }
 
 MovementConfig.Roll = {
-	Duration = 0.55,
-	Distance = 8.5,
-	Cooldown = 0.85, -- conta a partir do início do rolamento
+	-- Rolamento em mergulho: um salto baixo para a frente, rola no chão e levanta.
+	Duration = 0.85,
+	Distance = 14,
+	Cooldown = 1.15, -- conta a partir do início do rolamento
+	DiveEnd = 0.3, -- fração do tempo no ar (mergulho)
+	RollEnd = 0.84, -- fração em que termina a cambalhota; o resto é levantar
+	DiveLift = 0.7, -- quanto o corpo sobe no mergulho (studs)
 }
 
 MovementConfig.Camera = {
