@@ -27,7 +27,7 @@ Coberturas são marcadas com a tag `Cover` (CollectionService). Controles no `RE
 ## 2. Marcador de cobertura em "U" no chão
 
 - **PR:** [#1](https://github.com/thurzintrembala/TheUnion/pull/1)
-- **Commit:** veja o histórico do PR ("Marcador de cobertura em U no pé da parede")
+- **Commit:** `41c2051`
 
 O marcador da cobertura alvo deixou de ser um chevron flutuante. Agora é um "U" laranja
 apoiado no chão, junto à face da cobertura: base horizontal e hastes curtas levemente
