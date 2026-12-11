@@ -1,6 +1,6 @@
 --!strict
--- Menu TEMPORÁRIO de testes, dentro do inventário: gera armas com o modelo e a raridade
--- escolhidos (rolagem sorteada pelo servidor) e esvazia a mochila. Só aparece onde o
+-- Menu TEMPORÁRIO de testes, dentro do inventário: gera armas (ou peças de equipamento
+-- sorteadas) com o modelo e a raridade escolhidos (rolagem sorteada pelo servidor) e esvazia a mochila. Só aparece onde o
 -- servidor aceita (InventoryConfig.devGiveAllowed: no Studio).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,12 +15,22 @@ local Ui = require(script.Parent:WaitForChild("Ui"))
 
 local DevLootPanel = {}
 
--- Modelos que o menu oferece (id do item, rótulo curto)
+-- Modelos que o menu oferece (id do item, rótulo curto). "Peça" sorteia um equipamento
+-- vestível a cada clique.
+local GEAR = "GEAR"
 local MODELS = {
 	{ id = "WPN_AR", label = "Fuzil" },
 	{ id = "WPN_SG", label = "Escopeta" },
 	{ id = "WPN_PT", label = "Pistola" },
+	{ id = GEAR, label = "Peça" },
 }
+local GEAR_IDS = {}
+for _, id in Items.StarterLoadout do
+	local item = Items.get(id)
+	if item and item.kind == "Gear" then
+		table.insert(GEAR_IDS, id)
+	end
+end
 
 function DevLootPanel.start()
 	local window = InventoryMenu.getWindow()
@@ -34,7 +44,7 @@ function DevLootPanel.start()
 		Name = "DevLoot",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, 0, 0, 2),
-		Size = UDim2.fromOffset(560, 28),
+		Size = UDim2.fromOffset(620, 28),
 		BackgroundTransparency = 1,
 		Parent = window,
 	})
@@ -57,8 +67,7 @@ function DevLootPanel.start()
 	end
 
 	for index, model in MODELS do
-		local item = Items.get(model.id)
-		if not item then
+		if model.id ~= GEAR and not Items.get(model.id) then
 			continue
 		end
 		local button = Ui.button({
@@ -86,7 +95,10 @@ function DevLootPanel.start()
 		})
 		button:SetAttribute("Rarity", id)
 		button.Activated:Connect(function()
-			InventoryState.devGive(selected, id)
+			local model = if selected == GEAR and #GEAR_IDS > 0
+				then GEAR_IDS[math.random(1, #GEAR_IDS)]
+				else selected
+			InventoryState.devGive(model, id)
 		end)
 	end
 

@@ -1,8 +1,9 @@
 --!strict
 -- Menu da bancada de modificação (abre pelo prompt da bancada, tecla E).
---   Esquerda: armas do jogador (equipadas primeiro), na cor da raridade
---   Centro:   números da arma escolhida; passar o mouse numa peça mostra a diferença
---   Direita:  os quatro encaixes (cano, pente, mira, coronha) com as peças disponíveis
+--   Esquerda: armas e equipamentos do jogador (equipados primeiro), na cor da raridade
+--   Centro:   números do item escolhido; passar o mouse numa peça mostra a diferença
+--   Direita:  encaixes: quatro nas armas (cano, pente, mira, coronha), um nos
+--             equipamentos (módulo), com as peças disponíveis
 -- Clicar numa peça a coloca (clicar de novo, ou em "Tirar peça", tira). Trocar é grátis.
 -- Fecha no botão, apertando E de novo ou se afastando da bancada.
 
@@ -12,6 +13,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GearMods = require(Shared:WaitForChild("GearMods"))
+local GearRolls = require(Shared:WaitForChild("GearRolls"))
 local InventoryConfig = require(Shared:WaitForChild("InventoryConfig"))
 local Items = require(Shared:WaitForChild("Items"))
 local Rarity = require(Shared:WaitForChild("Rarity"))
@@ -91,21 +94,46 @@ local function format(fmt: string, value: number): string
 	return StatsConfig.thousands(value)
 end
 
-local function modText(mod: WeaponMods.Mod): string
+local function modText(stats: { [string]: number }): string
 	local keys = {}
-	for key in mod.stats do
+	for key in stats do
 		table.insert(keys, key)
 	end
 	-- Bônus primeiro
 	table.sort(keys, function(a, b)
-		return mod.stats[a] > mod.stats[b]
+		return stats[a] > stats[b]
 	end)
 	local parts = {}
 	for _, key in keys do
-		local value = mod.stats[key]
-		table.insert(parts, string.format("%+d%% %s", math.floor(value * 100 + 0.5), StatsConfig.Names[key] or key))
+		local value = stats[key]
+		local text = if StatsConfig.Percent[key]
+			then string.format("%+d%%", math.floor(value * 100 + 0.5))
+			else (if value >= 0 then "+" else "−") .. StatsConfig.format(key, math.abs(value))
+		table.insert(parts, text .. " " .. (StatsConfig.Names[key] or key))
 	end
 	return table.concat(parts, "   ")
+end
+
+-- Encaixes de um item: armas têm quatro, equipamentos um.
+type SlotDef = { slot: string, name: string, choices: { { id: string, name: string, stats: { [string]: number } } } }
+local function slotDefs(item: Item): { SlotDef }
+	local result: { SlotDef } = {}
+	if item.kind == "Weapon" then
+		for _, slot in WeaponMods.Slots do
+			local choices = {}
+			for _, mod in WeaponMods.options(slot, item.weaponClass) do
+				table.insert(choices, { id = mod.id, name = mod.name, stats = mod.stats })
+			end
+			table.insert(result, { slot = slot, name = WeaponMods.SlotNames[slot], choices = choices })
+		end
+	else
+		local choices = {}
+		for _, mod in GearMods.options(item.slot) do
+			table.insert(choices, { id = mod.id, name = mod.name, stats = mod.stats })
+		end
+		table.insert(result, { slot = GearMods.Slot, name = GearMods.SlotName, choices = choices })
+	end
+	return result
 end
 
 local function selected(): (Item?, Roll?)
@@ -141,7 +169,11 @@ local function weaponEntries(): { { uid: string, item: Item, roll: Roll?, captio
 	local result = {}
 	local state = InventoryState.get()
 	local seen: { [string]: boolean } = {}
-	for _, slot in InventoryConfig.WeaponSlots do
+	local equippedSlots = table.clone(InventoryConfig.WeaponSlots) :: { string }
+	for _, slot in InventoryConfig.GearSlots do
+		table.insert(equippedSlots, slot)
+	end
+	for _, slot in equippedSlots do
 		local uid = state.equipped[slot]
 		local id = if uid then state.items[uid] else nil
 		local item = if id then Items.get(id) else nil
@@ -153,11 +185,16 @@ local function weaponEntries(): { { uid: string, item: Item, roll: Roll?, captio
 	local backpack = {}
 	for uid, id in state.items do
 		local item = Items.get(id)
-		if item and item.kind == "Weapon" and not seen[uid] then
-			table.insert(backpack, { uid = uid, item = item, roll = state.rolls[uid], caption = "Mochila" })
+		if item and not seen[uid] then
+			local caption = if item.kind == "Weapon" then "Mochila" else "Mochila · " .. InventoryConfig.SlotNames[item.slot]
+			table.insert(backpack, { uid = uid, item = item, roll = state.rolls[uid], caption = caption })
 		end
 	end
 	table.sort(backpack, function(a, b)
+		-- Armas antes dos equipamentos
+		if a.item.kind ~= b.item.kind then
+			return a.item.kind == "Weapon"
+		end
 		local ra = if a.roll then Rarity.get(a.roll.rarity).order else 0
 		local rb = if b.roll then Rarity.get(b.roll.rarity).order else 0
 		if ra ~= rb then
@@ -211,7 +248,9 @@ local function renderWeapons()
 			modCount += 1
 		end
 		Ui.label({
-			Text = string.format("%d/4 peças", modCount),
+			Text = if entry.item.kind == "Weapon"
+				then string.format("%d/4 peças", modCount)
+				else string.format("%d/1 módulo", modCount),
 			TextSize = 11,
 			TextColor3 = Ui.Colors.Muted,
 			Position = UDim2.fromOffset(10, 35),
@@ -243,13 +282,62 @@ renderStats = function()
 		Parent = statsArea,
 	})
 	Ui.label({
-		Text = Ui.upper(tier.name) .. "  ·  números da arma (sem os seus atributos)",
+		Text = Ui.upper(tier.name)
+			.. (if item.kind == "Weapon" then "  ·  números da arma (sem os seus atributos)" else "  ·  atributos da peça"),
 		TextSize = 11,
 		TextColor3 = Ui.Colors.Muted,
 		Position = UDim2.fromOffset(0, 26),
 		Size = UDim2.new(1, 0, 0, 14),
 		Parent = statsArea,
 	})
+	if item.kind ~= "Weapon" then
+		-- Equipamento: atributos da peça, com a prévia do módulo
+		local currentStats = GearRolls.resolve(item, roll)
+		local h = hover
+		local previewStats = if h then GearRolls.resolve(item, withMod(roll, h.slot, h.mod)) else nil
+		local index = 0
+		for _, key in StatsConfig.Keys do
+			local value = currentStats[key] or 0
+			local after = if previewStats then previewStats[key] or 0 else value
+			if value == 0 and after == 0 then
+				continue
+			end
+			index += 1
+			local y = 50 + (index - 1) * 26
+			Ui.frame({
+				BackgroundColor3 = Ui.Colors.PanelLight,
+				BackgroundTransparency = if index % 2 == 0 then 0.6 else 0.85,
+				Position = UDim2.fromOffset(0, y),
+				Size = UDim2.new(1, 0, 0, 24),
+				Parent = statsArea,
+			})
+			Ui.label({
+				Text = StatsConfig.Names[key],
+				TextSize = 13,
+				TextColor3 = Ui.Colors.Muted,
+				Position = UDim2.fromOffset(8, y),
+				Size = UDim2.new(0.6, -8, 0, 24),
+				Parent = statsArea,
+			})
+			local text = StatsConfig.format(key, value)
+			local color = Ui.Colors.Text
+			if math.abs(after - value) > 1e-6 then
+				text = text .. "  →  " .. StatsConfig.format(key, after)
+				color = if after > value then POSITIVE else NEGATIVE
+			end
+			Ui.label({
+				Text = text,
+				Font = Ui.FontBold,
+				TextSize = 14,
+				TextColor3 = color,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				Position = UDim2.new(0.4, 0, 0, y),
+				Size = UDim2.new(0.6, -8, 0, 24),
+				Parent = statsArea,
+			})
+		end
+		return
+	end
 	local current = numbers(item, roll)
 	local h = hover
 	local preview = if h then numbers(item, withMod(roll, h.slot, h.mod)) else nil
@@ -326,10 +414,11 @@ local function renderSlots()
 		return
 	end
 	local y = 0
-	for _, slot in WeaponMods.Slots do
+	for _, def in slotDefs(item) do
+		local slot = def.slot
 		local current = roll.mods and roll.mods[slot]
 		Ui.label({
-			Text = Ui.upper(WeaponMods.SlotNames[slot]),
+			Text = Ui.upper(def.name),
 			Font = Ui.FontBold,
 			TextSize = 13,
 			TextColor3 = Ui.Colors.Accent,
@@ -362,10 +451,9 @@ local function renderSlots()
 			end)
 		end
 		y += 21
-		local list = WeaponMods.options(slot, item.weaponClass)
 		local choices: { { id: string, name: string, text: string } } = {}
-		for _, mod in list do
-			table.insert(choices, { id = mod.id, name = mod.name, text = modText(mod) })
+		for _, choice in def.choices do
+			table.insert(choices, { id = choice.id, name = choice.name, text = modText(choice.stats) })
 		end
 		for _, choice in choices do
 			local active = choice.id == current
@@ -519,7 +607,7 @@ function WorkbenchMenu.start()
 		return holder
 	end
 
-	local weaponsColumn = column("Armas", 0, 260)
+	local weaponsColumn = column("Itens", 0, 260)
 	weaponList = Ui.new("ScrollingFrame", {
 		Position = UDim2.fromOffset(0, 36),
 		Size = UDim2.new(1, 0, 1, -36),
@@ -532,7 +620,7 @@ function WorkbenchMenu.start()
 	})
 	Ui.list(weaponList, 4)
 
-	local statsColumn = column("Arma", 280, 340)
+	local statsColumn = column("Detalhes", 280, 340)
 	statsArea = Ui.frame({
 		Position = UDim2.fromOffset(0, 36),
 		Size = UDim2.new(1, 0, 1, -36),

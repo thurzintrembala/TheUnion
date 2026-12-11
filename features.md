@@ -681,3 +681,45 @@ estendido colocado (pente 45) e recarga até 45 no combate.
 | Outro menu em tela cheia bloqueia tiro/HUD (`setExternalOpen`) | `src/client/InventoryMenu.luau` |
 | Pisos dos stats no cliente | `src/client/CombatClient.luau` (`stat`) |
 | Inicialização | `src/server/init.server.luau`, `src/client/init.client.luau` |
+
+## 31. Raridade, rolagens e módulo de bancada nos equipamentos
+
+- **PR:** [#31](https://github.com/thurzintrembala/TheUnion/pull/31) · branch `claude/project-thread-j64h0d-equipamentos`
+
+O sistema das armas (features 28 a 30) passou a valer também para as peças vestíveis:
+
+- **Raridade e rolagem por cópia:** mesmo gradiente e mesmos slots de stat das armas. Os
+  atributos base da peça (o "núcleo", ex.: escudo do colete) são multiplicados pela faixa
+  da raridade (azul = 90–100% da base, vermelho até 115%). Os stats sorteados vêm de uma
+  lista própria de equipamento, sem repetir: chance e dano crítico, dano na cabeça, dano
+  de arma, dano ao escudo/vida, vida, regeneração de escudo e de vida.
+- **Só um equipamento vermelho vestido** (separado da regra da arma vermelha).
+- **Efeitos de equipamento:** um efeito com `target = "Gear"` entra no sorteio dos
+  equipamentos roxos (laranjas/vermelhos apontam pelo modelo) e seus hooks valem sempre
+  que a peça está vestida. No `modify`, a arma vem nil e `stats` são os da peça.
+- **Um módulo por peça na bancada**, com bônus e penalidade: Placa extra (+2.000 escudo /
+  −3% velocidade), Kit de precisão (+4% crítico / −1.500 escudo), Munição perfurante (+8%
+  dano crítico / −200 vida), Bateria de escudo (+400/s regeneração de escudo / −1.000
+  escudo), Injetor médico (+60/s regeneração de vida / −3% dano de arma), Óculos de caça
+  (+8% dano na cabeça / −150 vida). A bancada lista armas e equipamentos; para a peça,
+  mostra os atributos com a prévia do módulo.
+- O conjunto inicial vem azul, então o escudo inicial fica entre ~29.700 e 33.000.
+- O menu de testes do inventário ganhou "Peça" (sorteia uma peça do conjunto a cada clique).
+
+Testado no Studio: peças vermelha/roxa geradas, escudo total recalculado (31.159 → 32.935
+com o colete vermelho), segundo equipamento vermelho recusado, módulo Placa extra colocado
+no colete e prévia do Kit de precisão na bancada.
+
+| O quê | Onde |
+| --- | --- |
+| Lista de stats de equipamento, sorteio, `resolve` (atributos da peça) | `src/shared/GearRolls.luau` |
+| Módulos de equipamento | `src/shared/GearMods.luau` |
+| Efeitos de equipamento (`target`), sorteio por tipo | `src/shared/Talents.luau` |
+| Rolagens de equipamento, uma vermelha por tipo, `getEquippedEntry`, `devGive` de peças | `src/server/Inventory.luau` |
+| Atributos do personagem a partir das rolagens | `src/server/PlayerStats.luau` (`compute`) |
+| Hooks de efeitos de equipamento | `src/server/TalentRuntime.luau` (`activeTalents`, `contextFor`) |
+| Validação do módulo | `src/server/Workbench.luau` (`onAction`) |
+| Equipamentos na bancada (lista, atributos, encaixe único) | `src/client/WorkbenchMenu.luau` (`slotDefs`, `renderStats`) |
+| Texto das peças (atributos, módulo, efeito) | `src/client/StatsPanel.luau` (`describe`) |
+| "Peça" no menu de testes | `src/client/DevLootPanel.luau` |
+| Campos `rarity`/`effect`/`fixedStats` valem para equipamentos | `src/shared/Items.luau` |

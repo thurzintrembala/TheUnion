@@ -6,6 +6,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GearMods = require(Shared:WaitForChild("GearMods"))
+local GearRolls = require(Shared:WaitForChild("GearRolls"))
 local Items = require(Shared:WaitForChild("Items"))
 local StatsConfig = require(Shared:WaitForChild("StatsConfig"))
 local Talents = require(Shared:WaitForChild("Talents"))
@@ -56,15 +58,27 @@ local function describe(item: Item, uid: string?): string
 	if item.kind == "Weapon" then
 		return describeWeapon(item, uid)
 	end
-	local stats = item.stats
-	if not stats then
+	local roll = if uid then InventoryState.getRoll(uid) else nil
+	local stats = GearRolls.resolve(item, roll)
+	if not next(stats) then
 		return item.description or ""
 	end
 	local parts = {}
 	for _, key in StatsConfig.Keys do
 		local value = stats[key]
-		if value then
-			table.insert(parts, string.format("+%s %s", StatsConfig.format(key, value), StatsConfig.Names[key]))
+		if value and value ~= 0 then
+			local sign = if value > 0 then "+" else "−"
+			table.insert(parts, sign .. StatsConfig.format(key, math.abs(value)) .. " " .. StatsConfig.Names[key])
+		end
+	end
+	if roll then
+		local mod = GearMods.get(roll.mods and roll.mods[GearMods.Slot])
+		if mod then
+			table.insert(parts, "▣ " .. mod.name)
+		end
+		local talent = Talents.get(roll.effect)
+		if talent then
+			table.insert(parts, "◆ " .. talent.name .. ": " .. talent.description)
 		end
 	end
 	return table.concat(parts, "  ·  ")

@@ -2,8 +2,9 @@
 -- Inventário autoritativo no servidor. Cada jogador tem:
 --   items     uid -> id do item (tudo o que possui, equipado ou não)
 --   equipped  slot -> uid (7 peças vestíveis + 2 armas principais + 1 secundária)
---   rolls     uid -> rolagem da arma (raridade, dano, stats; WeaponRolls.luau)
--- Só uma arma de raridade única (vermelha) pode ficar equipada.
+--   rolls     uid -> rolagem da arma ou do equipamento (raridade, stats, mods;
+--             WeaponRolls.luau / GearRolls.luau)
+-- Só uma arma de raridade única (vermelha) pode ficar equipada, e só um equipamento.
 -- Itens não equipados ficam na "mochila" (lista do menu).
 --
 -- O estado vai para o cliente como JSON no atributo do Player
@@ -16,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local InventoryConfig = require(Shared:WaitForChild("InventoryConfig"))
+local GearRolls = require(Shared:WaitForChild("GearRolls"))
 local Items = require(Shared:WaitForChild("Items"))
 local Rarity = require(Shared:WaitForChild("Rarity"))
 local WeaponRolls = require(Shared:WaitForChild("WeaponRolls"))
@@ -110,6 +112,21 @@ function Inventory.getAllEquipped(player: Player): { [string]: Item }
 	return result
 end
 
+-- Item equipado num slot (arma ou equipamento): modelo, rolagem e uid.
+function Inventory.getEquippedEntry(player: Player, slot: string): (Item?, Roll?, string?)
+	local inv = inventories[player]
+	if not inv then
+		return nil, nil, nil
+	end
+	local uid = inv.equipped[slot]
+	local id = if uid then inv.items[uid] else nil
+	local item = if id then Items.get(id) else nil
+	if not item then
+		return nil, nil, nil
+	end
+	return item, inv.rolls[uid :: string], uid
+end
+
 -- Arma equipada num slot: modelo, rolagem e uid.
 function Inventory.getEquippedWeapon(player: Player, slot: string): (Item?, Roll?, string?)
 	local inv = inventories[player]
@@ -151,13 +168,13 @@ local function addItem(inv: PlayerInventory, id: string, roll: Roll?): string
 	inv.nextUid += 1
 	inv.items[uid] = id
 	local item = Items.get(id)
-	if item and item.kind == "Weapon" then
-		inv.rolls[uid] = roll or WeaponRolls.roll(item)
+	if item then
+		inv.rolls[uid] = roll or (if item.kind == "Weapon" then WeaponRolls.roll(item) else GearRolls.roll(item))
 	end
 	return uid
 end
 
--- Dá um item ao jogador (vai para a mochila). Armas sem `roll` ganham uma rolagem nova.
+-- Dá um item ao jogador (vai para a mochila). Sem `roll`, ganha uma rolagem nova.
 function Inventory.give(player: Player, id: string, roll: Roll?): string?
 	local inv = inventories[player]
 	if not inv or not Items.get(id) then
@@ -168,9 +185,12 @@ function Inventory.give(player: Player, id: string, roll: Roll?): string?
 	return uid
 end
 
-local function isUnique(inv: PlayerInventory, uid: string?): boolean
+-- Raridade única (vermelha) do mesmo tipo (arma ou equipamento) que `kind`.
+local function isUnique(inv: PlayerInventory, uid: string?, kind: string): boolean
 	local roll = if uid then inv.rolls[uid] else nil
-	return roll ~= nil and Rarity.get(roll.rarity).unique == true
+	local id = if uid then inv.items[uid] else nil
+	local item = if id then Items.get(id) else nil
+	return roll ~= nil and item ~= nil and item.kind == kind and Rarity.get(roll.rarity).unique == true
 end
 
 -- Equipa o item `uid`. Sem slot, escolhe um: o do item, ou o primeiro slot de arma
@@ -209,12 +229,13 @@ function Inventory.equip(player: Player, uid: string, slot: string?): boolean
 		return true
 	end
 	local displaced = inv.equipped[targetSlot]
-	-- Só uma arma única (vermelha) equipada: confere como ficaria depois da troca.
-	if isUnique(inv, uid) then
+	-- Só uma arma única (vermelha) equipada, e só um equipamento único: confere como
+	-- ficaria depois da troca.
+	if isUnique(inv, uid, item.kind) then
 		for otherSlot, otherUid in inv.equipped do
 			local endsEquipped = if otherSlot == targetSlot then false
-				elseif otherSlot == from then displaced ~= nil and isUnique(inv, displaced)
-				else isUnique(inv, otherUid)
+				elseif otherSlot == from then displaced ~= nil and isUnique(inv, displaced, item.kind)
+				else isUnique(inv, otherUid, item.kind)
 			if endsEquipped then
 				return false
 			end
@@ -263,13 +284,15 @@ local function onAction(player: Player, payload: unknown)
 	elseif action == "unequip" and typeof(slot) == "string" then
 		Inventory.unequip(player, slot :: string)
 	elseif action == "devGive" and InventoryConfig.devGiveAllowed() then
-		-- Menu temporário de testes: gera uma arma com a raridade pedida
+		-- Menu temporário de testes: gera uma arma ou peça com a raridade pedida
 		local id = data.id
 		local item = if typeof(id) == "string" then Items.get(id) else nil
 		local inv = inventories[player]
-		if item and item.kind == "Weapon" and Rarity.isValid(data.rarity) and inv then
+		if item and Rarity.isValid(data.rarity) and inv then
 			if backpackCount(inv) < InventoryConfig.BackpackCapacity then
-				Inventory.give(player, item.id, WeaponRolls.roll(item, data.rarity :: string))
+				local rarity = data.rarity :: string
+				local roll = if item.kind == "Weapon" then WeaponRolls.roll(item, rarity) else GearRolls.roll(item, rarity)
+				Inventory.give(player, item.id, roll)
 			end
 		end
 	elseif action == "devClear" and InventoryConfig.devGiveAllowed() then
@@ -292,8 +315,9 @@ local function setup(player: Player)
 	inventories[player] = inv
 	for _, slot in InventoryConfig.GearSlots do
 		local id = Items.StarterLoadout[slot]
-		if id then
-			inv.equipped[slot] = addItem(inv, id)
+		local item = if id then Items.get(id) else nil
+		if id and item then
+			inv.equipped[slot] = addItem(inv, id, GearRolls.roll(item, Items.StarterRarity))
 		end
 	end
 	for _, slot in InventoryConfig.WeaponSlots do

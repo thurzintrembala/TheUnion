@@ -16,15 +16,16 @@ export type Item = {
 	set: string?,
 	weaponClass: WeaponClass?,
 	description: string?,
-	-- Atributos que a peça soma ao personagem (StatsConfig). Armas não têm: os stats das
-	-- armas são sorteados em cada cópia (WeaponRolls.luau).
+	-- Atributos base que a peça soma ao personagem (StatsConfig), na raridade azul a 100%.
+	-- Cada cópia multiplica pela sua rolagem e soma stats sorteados (GearRolls.luau).
+	-- Armas não têm: os stats delas são sorteados em cada cópia (WeaponRolls.luau).
 	stats: { [string]: number }?,
-	-- Armas: raridade fixa do modelo (laranjas e vermelhas são modelos próprios). Sem ela,
-	-- o modelo é comum e a raridade é sorteada (branco a roxo).
+	-- Raridade fixa do modelo (laranjas e vermelhas são modelos próprios). Sem ela, o
+	-- modelo é comum e a raridade é sorteada (branco a roxo). Vale para armas e equipamentos.
 	rarity: string?,
-	-- Armas laranjas/vermelhas: id do efeito/mecânica do modelo.
+	-- Laranjas/vermelhas: id do efeito/mecânica do modelo.
 	effect: string?,
-	-- Armas vermelhas: stats sempre iguais para o modelo, cada um com a sua faixa de valor.
+	-- Vermelhas: stats sempre iguais para o modelo, cada um com a sua faixa de valor.
 	fixedStats: { { key: string, min: number, max: number } }?,
 }
 
@@ -135,7 +136,7 @@ Items.StarterLoadout = {
 	Secondary = "WPN_PT",
 } :: { [string]: string }
 
--- Raridade das armas iniciais.
+-- Raridade das armas e equipamentos iniciais.
 Items.StarterRarity = "Blue"
 
 function Items.get(id: string): Item?
