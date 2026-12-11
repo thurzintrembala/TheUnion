@@ -1,0 +1,672 @@
+--!strict
+-- Máquina de estados do movimento do jogador local.
+--
+--   Default  andar, correr, mirar (corpo vira para a câmera ao mirar)
+--   Roll     rolamento/esquiva na direção do movimento
+--   Travel   correndo curvado até um ponto de cobertura (entrada ou cobertura a cobertura)
+--   Cover    encostado: deslizar, espiar/mirar, contornar cantos, transpor, sair
+--   Vault    pulando por cima de uma cobertura baixa
+--
+-- Botão de cobertura (Espaço / A):
+--   fora da cobertura     apertar = correr até a cobertura mirada ou a mais próxima
+--   na cobertura, tocar   = contornar a quina (se empurrando para a borda),
+--                           transpor (se empurrando contra uma cobertura baixa) ou sair
+--   na cobertura, segurar = correr até a cobertura apontada pela câmera
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local MovementConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MovementConfig"))
+local CameraController = require(script.Parent:WaitForChild("CameraController"))
+local CoverQuery = require(script.Parent:WaitForChild("CoverQuery"))
+local Hud = require(script.Parent:WaitForChild("Hud"))
+local Input = require(script.Parent:WaitForChild("Input"))
+local Pose = require(script.Parent:WaitForChild("Pose"))
+
+type Spot = CoverQuery.Spot
+type VaultPlan = CoverQuery.VaultPlan
+type State = "Default" | "Roll" | "Travel" | "Cover" | "Vault"
+
+local MoveCfg = MovementConfig.Movement
+local RollCfg = MovementConfig.Roll
+local CoverCfg = MovementConfig.Cover
+
+local Locomotion = {}
+
+local player = Players.LocalPlayer
+
+local humanoid: Humanoid? = nil
+local root: BasePart? = nil
+local rootHeight = 3
+
+local state: State = "Default"
+local aiming = false
+local sprinting = false
+
+-- Rolamento
+local rollStart = -math.huge
+local rollStartServer = 0
+local rollDir = Vector3.new(0, 0, -1)
+
+-- Corrida até a cobertura
+local travelPoints: { Vector3 } = {}
+local travelIndex = 1
+local travelSpot: Spot? = nil
+local travelDeadline = 0
+local travelCheckTime = 0
+local travelCheckPos = Vector3.zero
+
+-- Cobertura
+local cover: Spot? = nil
+local coverSide = 1 -- lado (na tangente) para onde o personagem está virado
+local coverEdge = 0 -- -1/1 se está na borda daquele lado
+local coverLean = 0 -- -1/1 espiando para a esquerda/direita da câmera
+local backHold = 0
+local pressTime: number? = nil -- quando o botão de cobertura foi apertado dentro da cobertura
+
+-- Transpor
+local vaultStart = 0
+local vaultFrom = Vector3.zero
+local vaultPlan: VaultPlan? = nil
+local vaultFacing = Vector3.new(0, 0, -1)
+
+-- Alvo de cobertura (marcador)
+local target: Spot? = nil
+local targetRefresh = 0
+
+-- Replicação
+local stateRemote: RemoteEvent? = nil
+local lastSent = ""
+
+---------------------------------------------------------------------------
+-- Utilidades
+---------------------------------------------------------------------------
+
+local function sign(x: number): number
+	return if x > 0 then 1 elseif x < 0 then -1 else 0
+end
+
+local function yawOf(direction: Vector3): number
+	return math.atan2(-direction.X, -direction.Z)
+end
+
+local function face(direction: Vector3, dt: number, speed: number?)
+	local r = root
+	if not r then
+		return
+	end
+	local flat = CoverQuery.flat(direction)
+	if flat.Magnitude < 0.01 then
+		return
+	end
+	local currentYaw = yawOf(r.CFrame.LookVector)
+	local targetYaw = yawOf(flat)
+	local delta = (targetYaw - currentYaw + math.pi) % (2 * math.pi) - math.pi
+	local newYaw = currentYaw + delta * (1 - math.exp(-(speed or MoveCfg.TurnSpeed) * dt))
+	r.CFrame = CFrame.new(r.Position) * CFrame.Angles(0, newYaw, 0)
+end
+
+local function groundY(): number
+	local r = root :: BasePart
+	return r.Position.Y - rootHeight
+end
+
+-- Entrada de movimento convertida para o mundo, relativa à câmera.
+local function worldMove(): Vector3
+	local input = Input.getMoveVector()
+	local forward, right = CameraController.getFlatBasis()
+	return right * input.X + forward * input.Y
+end
+
+local function onGround(): boolean
+	local h = humanoid
+	return h ~= nil and h.FloorMaterial ~= Enum.Material.Air
+end
+
+---------------------------------------------------------------------------
+-- Transições
+---------------------------------------------------------------------------
+
+local function setState(newState: State)
+	state = newState
+	pressTime = nil
+	backHold = 0
+	coverLean = 0
+end
+
+local function enterCover(spot: Spot)
+	cover = spot
+	coverEdge = 0
+	local _, camRight = CameraController.getFlatBasis()
+	local t = CoverQuery.tangent(spot.normal)
+	local side = sign(t:Dot(camRight) * CameraController.getShoulder())
+	coverSide = if side == 0 then 1 else side
+	setState("Cover")
+end
+
+local function exitCover()
+	cover = nil
+	setState("Default")
+end
+
+local function startTravel(spot: Spot, via: { Vector3 }?)
+	local r = root
+	if not r then
+		return
+	end
+	travelPoints = {}
+	if via then
+		for _, point in via do
+			table.insert(travelPoints, point)
+		end
+	end
+	table.insert(travelPoints, spot.position)
+	travelIndex = 1
+	travelSpot = spot
+
+	local total = 0
+	local from = r.Position
+	for _, point in travelPoints do
+		total += (CoverQuery.flat(point) - CoverQuery.flat(from)).Magnitude
+		from = point
+	end
+	if total < CoverCfg.TravelArriveRadius then
+		enterCover(spot)
+		return
+	end
+
+	local now = os.clock()
+	travelDeadline = now + total / MoveCfg.CoverRunSpeed * 1.6 + 0.6
+	travelCheckTime = now
+	travelCheckPos = r.Position
+	cover = nil
+	setState("Travel")
+end
+
+local function tryRoll()
+	local r = root
+	if not r or not onGround() then
+		return
+	end
+	local now = os.clock()
+	if now - rollStart < RollCfg.Cooldown then
+		return
+	end
+	if state == "Vault" then
+		return
+	end
+
+	local move = worldMove()
+	local dir = if move.Magnitude > 0.2 then move.Unit else CoverQuery.flat(r.CFrame.LookVector).Unit
+
+	-- Na cobertura, não rola para dentro da parede
+	local spot = cover
+	if state == "Cover" and spot then
+		local into = dir:Dot(spot.normal)
+		if into < 0 then
+			dir -= spot.normal * into
+		end
+		if dir.Magnitude < 0.3 then
+			dir = CoverQuery.tangent(spot.normal) * coverSide
+		end
+		dir = dir.Unit
+	end
+
+	cover = nil
+	rollDir = dir
+	rollStart = now
+	rollStartServer = workspace:GetServerTimeNow()
+	setState("Roll")
+end
+
+local function startVault(plan: VaultPlan, spot: Spot)
+	local r = root
+	local h = humanoid
+	if not r or not h then
+		return
+	end
+	vaultPlan = plan
+	vaultFrom = r.Position
+	vaultStart = os.clock()
+	vaultFacing = -spot.normal
+	cover = nil
+	h:ChangeState(Enum.HumanoidStateType.Physics)
+	setState("Vault")
+end
+
+-- Toque rápido no botão de cobertura enquanto encostado.
+local function coverTap()
+	local r = root
+	local spot = cover
+	if not r or not spot then
+		return
+	end
+	local move = worldMove()
+	local t = CoverQuery.tangent(spot.normal)
+	local lateral = move:Dot(t)
+
+	-- Contornar a quina
+	if coverEdge ~= 0 and lateral * coverEdge > 0.3 then
+		local around = CoverQuery.aroundCorner(r.Position, spot.normal, coverEdge, groundY(), rootHeight)
+		if around then
+			local stepOut = r.Position + t * coverEdge * (CoverCfg.EdgeProbe + CoverCfg.Standoff + CoverCfg.CornerStepOut)
+			startTravel(around, { stepOut })
+			return
+		end
+	end
+
+	-- Transpor
+	if spot.low and move:Dot(-spot.normal) > 0.5 then
+		local plan = CoverQuery.planVault(spot, rootHeight)
+		if plan then
+			startVault(plan, spot)
+			return
+		end
+	end
+
+	exitCover()
+end
+
+local function onCoverPressed()
+	local r = root
+	if not r or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	if state == "Default" then
+		local spot = target
+		if not spot then
+			local forward = CameraController.getFlatBasis()
+			local move = worldMove()
+			spot = CoverQuery.nearby(r.Position, groundY(), rootHeight, if move.Magnitude > 0.2 then move else forward)
+		end
+		if spot then
+			startTravel(spot)
+		end
+	elseif state == "Travel" then
+		-- Apertar de novo cancela a corrida
+		travelSpot = nil
+		setState("Default")
+	elseif state == "Cover" then
+		pressTime = os.clock()
+	end
+end
+
+local function onCoverReleased()
+	if state == "Cover" and pressTime then
+		pressTime = nil
+		coverTap()
+	end
+end
+
+---------------------------------------------------------------------------
+-- Atualização por estado
+---------------------------------------------------------------------------
+
+local function updateDefault(dt: number, h: Humanoid, r: BasePart)
+	local move = worldMove()
+	sprinting = Input.isDown("Sprint") and not aiming and move.Magnitude > 0.5
+	h.WalkSpeed = if aiming then MoveCfg.AimWalkSpeed elseif sprinting then MoveCfg.SprintSpeed else MoveCfg.WalkSpeed
+	h:Move(move, false)
+
+	if aiming then
+		local forward = CameraController.getFlatBasis()
+		face(forward, dt, MoveCfg.TurnSpeed * 2)
+	elseif move.Magnitude > 0.1 then
+		face(move, dt)
+	end
+end
+
+local function updateRoll(dt: number, h: Humanoid)
+	local elapsed = os.clock() - rollStart
+	if elapsed >= RollCfg.Duration then
+		setState("Default")
+		return
+	end
+	-- Começa rápido e desacelera no fim
+	local phase = elapsed / RollCfg.Duration
+	local baseSpeed = RollCfg.Distance / RollCfg.Duration
+	h.WalkSpeed = baseSpeed * (1.35 - 0.7 * phase)
+	h:Move(rollDir, false)
+	face(rollDir, dt, 40)
+end
+
+local function updateTravel(dt: number, h: Humanoid, r: BasePart)
+	local spot = travelSpot
+	local now = os.clock()
+	if not spot or now > travelDeadline then
+		setState("Default")
+		return
+	end
+
+	local point = travelPoints[travelIndex]
+	local offset = CoverQuery.flat(point) - CoverQuery.flat(r.Position)
+	local isLast = travelIndex == #travelPoints
+	if isLast and offset.Magnitude < CoverCfg.TravelArriveRadius then
+		h:Move(Vector3.zero, false)
+		enterCover(spot)
+		return
+	elseif not isLast and offset.Magnitude < 0.9 then
+		travelIndex += 1
+		return
+	end
+
+	-- Preso em algo no caminho?
+	if now - travelCheckTime > 0.4 then
+		local progress = (r.Position - travelCheckPos).Magnitude
+		travelCheckTime = now
+		travelCheckPos = r.Position
+		if progress < 0.5 then
+			local remaining = (CoverQuery.flat(spot.position) - CoverQuery.flat(r.Position)).Magnitude
+			if remaining < 2.5 then
+				enterCover(spot)
+			else
+				setState("Default")
+			end
+			return
+		end
+	end
+
+	h.WalkSpeed = if isLast then math.clamp(offset.Magnitude * 5, 6, MoveCfg.CoverRunSpeed) else MoveCfg.CoverRunSpeed
+	h:Move(offset.Unit, false)
+	face(offset, dt, MoveCfg.TurnSpeed * 1.5)
+end
+
+local function updateCover(dt: number, h: Humanoid, r: BasePart)
+	local spot = cover
+	if not spot then
+		exitCover()
+		return
+	end
+
+	local ground = groundY()
+	local waist = Vector3.new(r.Position.X, ground + CoverCfg.WaistHeight, r.Position.Z)
+	local probeLength = CoverCfg.Standoff + 1.6
+
+	-- Continua encostado? Atualiza a normal (paredes curvas, várias peças).
+	local hit, normal = CoverQuery.probeFace(waist, -spot.normal * probeLength)
+	if not hit or not normal then
+		exitCover()
+		return
+	end
+	spot.normal = spot.normal:Lerp(normal, 1 - math.exp(-20 * dt)).Unit
+	spot.part = hit.Instance :: BasePart
+	spot.facePoint = hit.Position
+	spot.groundY = ground
+	spot.low = not CoverQuery.isHigh(r.Position, spot.normal, ground)
+
+	local n = spot.normal
+	local t = CoverQuery.tangent(n)
+	local _, camRight = CameraController.getFlatBasis()
+	local move = worldMove()
+	local lateralInput = move:Dot(t)
+	local away = move:Dot(n)
+
+	-- Bordas dos dois lados
+	local rightOk = CoverQuery.probeFace(waist + t * CoverCfg.EdgeProbe, -n * probeLength) ~= nil
+	local leftOk = CoverQuery.probeFace(waist - t * CoverCfg.EdgeProbe, -n * probeLength) ~= nil
+	if not rightOk and not leftOk then
+		coverEdge = coverSide
+	elseif not rightOk then
+		coverEdge = 1
+	elseif not leftOk then
+		coverEdge = -1
+	else
+		coverEdge = 0
+	end
+
+	-- Deslizar ao longo da cobertura
+	local lateral = 0
+	if math.abs(lateralInput) > 0.2 then
+		local dir = sign(lateralInput)
+		if dir ~= coverSide then
+			coverSide = dir
+			CameraController.setShoulder(sign((t * dir):Dot(camRight)))
+		end
+		local inside = CoverQuery.insideCorner(r.Position, n, dir, ground, rootHeight)
+		if inside then
+			-- Canto interno: passa a encostar na parede perpendicular
+			enterCover(inside)
+			coverSide = sign(CoverQuery.tangent(inside.normal):Dot(t * dir))
+			if coverSide == 0 then
+				coverSide = 1
+			end
+			return
+		end
+		local sideOk = if dir > 0 then rightOk else leftOk
+		if sideOk then
+			lateral = lateralInput
+		end
+	end
+
+	-- Segurar para trás sai da cobertura
+	if away > 0.6 and math.abs(lateralInput) < 0.5 then
+		backHold += dt
+		if backHold >= CoverCfg.ExitHoldTime then
+			exitCover()
+			return
+		end
+	else
+		backHold = 0
+	end
+
+	-- Espiar pela quina (cobertura alta) ao mirar na borda
+	coverLean = 0
+	if aiming and not spot.low and coverEdge ~= 0 then
+		coverLean = sign((t * coverEdge):Dot(camRight))
+		CameraController.setShoulder(coverLean)
+	end
+
+	-- Mantém encostado: corrige a distância até a face
+	local distance = (r.Position - hit.Position):Dot(n)
+	local correction = -n * math.clamp((distance - CoverCfg.Standoff) * 3, -1, 1)
+
+	local speedScale = if aiming then 0.7 else 1
+	h.WalkSpeed = MoveCfg.CoverMoveSpeed * speedScale
+	h:Move(t * lateral + correction, false)
+
+	if aiming then
+		local forward = CameraController.getFlatBasis()
+		face(forward, dt, MoveCfg.TurnSpeed * 2)
+	else
+		-- Ombro encostado na parede, olhando ao longo dela
+		face(t * coverSide - n * 0.35, dt)
+	end
+
+	-- Segurar o botão com uma cobertura na mira = ir para ela
+	if pressTime and os.clock() - pressTime >= CoverCfg.HoldTime then
+		local nextSpot = target
+		if nextSpot then
+			pressTime = nil
+			startTravel(nextSpot)
+		end
+	end
+end
+
+local function updateVault(dt: number, h: Humanoid, r: BasePart)
+	local plan = vaultPlan
+	if not plan then
+		h:ChangeState(Enum.HumanoidStateType.Freefall)
+		setState("Default")
+		return
+	end
+	local phase = math.clamp((os.clock() - vaultStart) / CoverCfg.VaultDuration, 0, 1)
+	local eased = phase * phase * (3 - 2 * phase)
+	local flat = vaultFrom:Lerp(plan.land, eased)
+	local peak = math.max(vaultFrom.Y, plan.topY + r.Size.Y / 2 + 0.7)
+	local baseY = vaultFrom.Y + (plan.land.Y - vaultFrom.Y) * eased
+	local y = baseY + (peak - baseY) * math.sin(math.pi * phase)
+	local position = Vector3.new(flat.X, y, flat.Z)
+
+	local previous = r.Position
+	r.CFrame = CFrame.new(position) * CFrame.Angles(0, yawOf(vaultFacing), 0)
+	r.AssemblyLinearVelocity = (position - previous) / math.max(dt, 1 / 240)
+
+	if phase >= 1 then
+		r.AssemblyLinearVelocity = vaultFacing * MoveCfg.WalkSpeed * 0.5
+		h:ChangeState(Enum.HumanoidStateType.Freefall)
+		vaultPlan = nil
+		setState("Default")
+	end
+end
+
+---------------------------------------------------------------------------
+-- Alvo, dicas, câmera e replicação
+---------------------------------------------------------------------------
+
+local function refreshTarget(r: BasePart)
+	local camera = workspace.CurrentCamera
+	if not camera or (state ~= "Default" and state ~= "Cover") then
+		target = nil
+		return
+	end
+	local spot = CoverQuery.fromCamera(camera.CFrame, r.Position, rootHeight)
+	if spot and state == "Cover" then
+		-- Ignora a própria cobertura em que já está
+		if (CoverQuery.flat(spot.position) - CoverQuery.flat(r.Position)).Magnitude < 3 then
+			spot = nil
+		end
+	end
+	if not spot and state == "Default" and not aiming then
+		local forward = CameraController.getFlatBasis()
+		local move = worldMove()
+		spot = CoverQuery.nearby(r.Position, groundY(), rootHeight, if move.Magnitude > 0.2 then move else forward)
+	end
+	target = spot
+end
+
+local function hintText(): string
+	if state == "Default" then
+		return if target then "[Espaço] Cobertura" else ""
+	elseif state == "Cover" then
+		local spot = cover
+		if spot then
+			local move = worldMove()
+			local lateral = move:Dot(CoverQuery.tangent(spot.normal))
+			if coverEdge ~= 0 and lateral * coverEdge > 0.3 then
+				return "[Espaço] Contornar"
+			elseif spot.low and move:Dot(-spot.normal) > 0.5 then
+				return "[Espaço] Transpor"
+			end
+		end
+		return if target then "[Segure Espaço] Próxima cobertura" else "[Espaço] Sair da cobertura"
+	end
+	return ""
+end
+
+local function replicate()
+	local spot = cover
+	local pose = state :: string
+	local low = state == "Cover" and spot ~= nil and spot.low
+	local key = string.format("%s|%s|%s|%d|%s", pose, tostring(low), tostring(aiming), coverLean, tostring(rollStart))
+
+	Pose.setLocal({
+		pose = pose,
+		low = low,
+		aim = aiming,
+		lean = coverLean,
+		rollStart = if state == "Roll" then rollStartServer else nil,
+	})
+
+	if key ~= lastSent and stateRemote then
+		lastSent = key
+		stateRemote:FireServer({ pose = pose, low = low, aim = aiming, lean = coverLean })
+	end
+end
+
+local function step(dt: number)
+	local h = humanoid
+	local r = root
+	if not h or not r or h.Health <= 0 then
+		CameraController.update(dt, r)
+		return
+	end
+
+	aiming = Input.isDown("Aim") and (state == "Default" or state == "Cover")
+	sprinting = false
+
+	if state == "Default" then
+		updateDefault(dt, h, r)
+	elseif state == "Roll" then
+		updateRoll(dt, h)
+	elseif state == "Travel" then
+		updateTravel(dt, h, r)
+	elseif state == "Cover" then
+		updateCover(dt, h, r)
+	elseif state == "Vault" then
+		updateVault(dt, h, r)
+	end
+
+	local now = os.clock()
+	if now >= targetRefresh then
+		targetRefresh = now + 0.1
+		refreshTarget(r)
+	end
+	local shownTarget = target
+	Hud.setTarget(if shownTarget and (state == "Default" or state == "Cover") then shownTarget.facePoint else nil)
+	Hud.setHint(hintText())
+
+	local spot = cover
+	CameraController.setMode({
+		aiming = aiming,
+		sprinting = sprinting or state == "Travel",
+		inCover = state == "Cover",
+		lowCover = state == "Cover" and spot ~= nil and spot.low,
+	})
+	CameraController.update(dt, r)
+
+	replicate()
+end
+
+---------------------------------------------------------------------------
+-- Ciclo de vida
+---------------------------------------------------------------------------
+
+local function onCharacter(newCharacter: Model)
+	local h = newCharacter:WaitForChild("Humanoid") :: Humanoid
+	local r = newCharacter:WaitForChild("HumanoidRootPart") :: BasePart
+	humanoid = h
+	root = r
+
+	rootHeight = if h.RigType == Enum.HumanoidRigType.R15 then h.HipHeight + r.Size.Y / 2 else 3
+	h.AutoRotate = false
+	if not MoveCfg.AllowJump then
+		h:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
+	end
+
+	cover = nil
+	travelSpot = nil
+	vaultPlan = nil
+	target = nil
+	setState("Default")
+	CameraController.setYaw(yawOf(r.CFrame.LookVector))
+
+	h.Died:Connect(function()
+		cover = nil
+		setState("Default")
+	end)
+end
+
+function Locomotion.start()
+	-- Os controles padrão do Roblox são desligados: este módulo lê a entrada
+	-- e chama Humanoid:Move diretamente.
+	local playerModule = require(player:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule") :: ModuleScript) :: any
+	playerModule:GetControls():Disable()
+
+	local remotes = ReplicatedStorage:WaitForChild(MovementConfig.RemotesFolder)
+	stateRemote = remotes:WaitForChild(MovementConfig.StateRemote) :: RemoteEvent
+
+	Input.onPressed("Cover", onCoverPressed)
+	Input.onReleased("Cover", onCoverReleased)
+	Input.onPressed("Roll", tryRoll)
+	Input.onPressed("SwapShoulder", CameraController.swapShoulder)
+
+	if player.Character then
+		task.spawn(onCharacter, player.Character)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+
+	RunService:BindToRenderStep("TheUnionLocomotion", Enum.RenderPriority.Camera.Value + 1, step)
+end
+
+return Locomotion

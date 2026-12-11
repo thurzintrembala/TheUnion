@@ -1,0 +1,112 @@
+--!strict
+-- Valores de ajuste do movimento em terceira pessoa, do rolamento e da cobertura.
+-- Tudo que é "sensação" (velocidades, distâncias, câmera) mora aqui para ser ajustado
+-- sem mexer na lógica.
+
+local MovementConfig = {}
+
+-- Tag do CollectionService que marca uma cobertura. Pode ir numa Part ou num Model
+-- (nesse caso, todas as Parts dentro do Model contam como cobertura).
+MovementConfig.CoverTag = "Cover"
+
+-- Nome da pasta de RemoteEvents criada pelo servidor em ReplicatedStorage.
+MovementConfig.RemotesFolder = "MovementRemotes"
+MovementConfig.StateRemote = "MovementState"
+
+-- Atributos replicados no Character para que todos os clientes desenhem a pose.
+MovementConfig.Attributes = {
+	Pose = "TU_Pose", -- "Default" | "Travel" | "Cover" | "Roll" | "Vault"
+	Low = "TU_CoverLow", -- cobertura baixa (agachado)
+	Aim = "TU_Aim", -- mirando
+	Lean = "TU_Lean", -- -1 esquerda, 0 nada, 1 direita (espiar por um canto)
+	RollStart = "TU_RollStart", -- workspace:GetServerTimeNow() do início do rolamento
+}
+
+MovementConfig.Keys = {
+	-- Cada ação aceita KeyCodes e UserInputTypes.
+	Forward = { Enum.KeyCode.W },
+	Back = { Enum.KeyCode.S },
+	Left = { Enum.KeyCode.A },
+	Right = { Enum.KeyCode.D },
+	Sprint = { Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonL3 },
+	Cover = { Enum.KeyCode.Space, Enum.KeyCode.ButtonA },
+	Roll = { Enum.KeyCode.C, Enum.KeyCode.LeftControl, Enum.KeyCode.ButtonB },
+	SwapShoulder = { Enum.KeyCode.Q, Enum.KeyCode.ButtonR3 },
+	FreeMouse = { Enum.KeyCode.LeftAlt },
+	-- Mira: botão direito do mouse ou gatilho esquerdo (L2)
+	Aim = { Enum.UserInputType.MouseButton2 :: EnumItem, Enum.KeyCode.ButtonL2 :: EnumItem },
+} :: { [string]: { EnumItem } }
+
+MovementConfig.Movement = {
+	WalkSpeed = 12, -- trote padrão
+	SprintSpeed = 21,
+	AimWalkSpeed = 7,
+	CoverRunSpeed = 22, -- correndo para uma cobertura
+	CoverMoveSpeed = 8, -- deslizando ao longo da cobertura
+	TurnSpeed = 14, -- quão rápido o corpo gira para a direção desejada
+	AllowJump = false, -- o gênero não usa pulo; a transposição é pela cobertura
+}
+
+MovementConfig.Roll = {
+	Duration = 0.55,
+	Distance = 8.5,
+	Cooldown = 0.85, -- conta a partir do início do rolamento
+}
+
+MovementConfig.Camera = {
+	FieldOfView = 70,
+	AimFieldOfView = 52,
+	SprintFieldOfView = 76,
+	MouseSensitivity = 0.0035, -- radianos por pixel
+	GamepadSensitivity = 4.0, -- radianos por segundo com o analógico no máximo
+	AimSensitivityScale = 0.6,
+	MinPitch = math.rad(-65),
+	MaxPitch = math.rad(70),
+
+	-- Ponto de órbita, acima do HumanoidRootPart
+	PivotHeight = 1.7,
+	PivotHeightLowCover = 0.6,
+
+	-- Deslocamento "por cima do ombro" (X = ombro, Y = altura, Z = distância atrás)
+	ShoulderOffset = 1.9,
+	HeightOffset = 0.35,
+	Distance = 7.5,
+	AimShoulderOffset = 1.45,
+	AimDistance = 3.4,
+	CoverDistance = 6.5,
+
+	Smoothing = 14, -- suavização das transições (ombro, zoom, FOV)
+	CollisionRadius = 0.45,
+}
+
+MovementConfig.Cover = {
+	Standoff = 1.35, -- distância do centro do personagem até a face da cobertura
+	EnterRange = 6, -- alcance para entrar em uma cobertura próxima
+	TargetRange = 32, -- alcance da mira para ir de cobertura em cobertura
+	HoldTime = 0.28, -- segurar o botão por este tempo = ir para a cobertura mirada
+	MinFaceDot = 0.55, -- quão "vertical" a face precisa ser
+	WaistHeight = 1.3, -- altura do raio de detecção, acima do chão
+	HighCoverHeight = 4.4, -- se o raio nesta altura bate, a cobertura é alta
+	EdgeProbe = 1.1, -- quanto à frente olhar para detectar o fim da cobertura
+	ExitHoldTime = 0.3, -- segurar "para trás" por este tempo sai da cobertura
+	VaultMaxThickness = 4,
+	VaultDuration = 0.5,
+	TravelArriveRadius = 0.7,
+	CornerStepOut = 1.0,
+}
+
+MovementConfig.Pose = {
+	CrouchDrop = 0.8, -- quanto o tronco abaixa em cobertura baixa
+	HipBend = math.rad(90),
+	KneeBend = math.rad(-125),
+	LeanOffset = 1.1, -- deslocamento lateral ao espiar
+	LeanTilt = math.rad(14),
+	TravelHunch = math.rad(12),
+	Smoothing = 12,
+}
+
+-- Cria um campo de teste com coberturas quando o place não tem nenhuma Part com a tag.
+-- Só roda no Studio.
+MovementConfig.DevCourseInStudio = true
+
+return MovementConfig
