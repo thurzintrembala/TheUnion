@@ -25,8 +25,10 @@ InventoryConfig.SlotNames = {
 	Secondary = "Arma secundária",
 } :: { [string]: string }
 
--- Abre e fecha o menu de inventário.
-InventoryConfig.ToggleKeys = { Enum.KeyCode.I :: EnumItem, Enum.KeyCode.ButtonSelect :: EnumItem }
+-- Abre e fecha o menu de inventário. O Roblox Studio consome as teclas I e O durante o
+-- play (elas não chegam ao jogo), então B fica como alternativa que funciona em qualquer lugar.
+InventoryConfig.ToggleKeys =
+	{ Enum.KeyCode.I :: EnumItem, Enum.KeyCode.B :: EnumItem, Enum.KeyCode.ButtonSelect :: EnumItem }
 
 InventoryConfig.RemotesFolder = "InventoryRemotes"
 InventoryConfig.ActionRemote = "InventoryAction"

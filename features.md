@@ -313,3 +313,17 @@ cobertura sugerida conforme o mouse se move.
 | --- | --- |
 | Suavização, fade e linha de ligação (`GLIDE`, `SNAP_DISTANCE`, `FADE`, `LOST_GRACE`, `LINK_*`) | `src/client/Hud.luau` (`render`, `drawLink`, `setTarget`) |
 | Frequência de atualização do alvo e da quina, origem da linha | `src/client/Locomotion.luau` (`step`) |
+
+## 16. Inventário abre também com B (tecla I bloqueada no Studio)
+
+- **PR:** [#16](https://github.com/thurzintrembala/TheUnion/pull/16) · branch `claude/project-thread-azyrxb-inventario-tecla`
+
+O inventário não abria no play do Studio: o Roblox Studio consome as teclas I e O antes
+de chegarem ao jogo (o `InputBegan` nem dispara; outras letras chegam normalmente). O
+código do menu estava correto. Agora B também abre e fecha o menu, junto com I (que segue
+valendo no cliente do Roblox) e o botão Select do gamepad. A dica do menu mostra as duas teclas.
+
+| O quê | Onde |
+| --- | --- |
+| Teclas do menu (`ToggleKeys`) | `src/shared/InventoryConfig.luau` |
+| Texto de ajuda do menu | `src/client/InventoryMenu.luau` (`start`) |

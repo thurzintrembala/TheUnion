@@ -61,7 +61,7 @@ Velocidades, distâncias da câmera, tempos e poses ficam em
 | Mirar (zoom leve, mais precisão, anda mais devagar) | Botão direito | L2 |
 | Recarregar | R | X |
 | Fuzil / escopeta / pistola | 1 / 2 / 3 | Y (próxima arma) |
-| Inventário | I | Select |
+| Inventário | I ou B (no Studio, só B: o Studio consome o I) | Select |
 
 - Rolar dispensa a mira: solte e aperte o botão de mirar de novo.
 - Na cobertura, atirar sem mirar é atirar às cegas: a dispersão abre bastante.
