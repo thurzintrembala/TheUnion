@@ -45,6 +45,8 @@ local aiming = false
 local sprinting = false
 local aimBlocked = false -- rolar dispensa a mira até o botão ser solto e apertado de novo
 local firing = false -- o combate avisa quando está atirando (cancela a corrida)
+local moveVel = Vector3.zero -- velocidade horizontal com peso (acelera e freia)
+local coverSlide = 0 -- deslize lateral na cobertura, também com aceleração
 
 -- Rolamento
 local rollStart = -math.huge
@@ -134,6 +136,14 @@ end
 ---------------------------------------------------------------------------
 
 local function setState(newState: State)
+	-- Ao voltar a andar, parte da velocidade atual (sair do rolamento ou do salto
+	-- mantém o embalo em vez de parar seco).
+	local r = root
+	if newState == "Default" and state ~= "Default" and r then
+		local flat = CoverQuery.flat(r.AssemblyLinearVelocity)
+		moveVel = if flat.Magnitude > MoveCfg.SprintSpeed then flat.Unit * MoveCfg.SprintSpeed else flat
+	end
+	coverSlide = 0
 	state = newState
 	pressTime = nil
 	backHold = 0
@@ -308,14 +318,30 @@ end
 local function updateDefault(dt: number, h: Humanoid, r: BasePart)
 	local move = worldMove()
 	sprinting = Input.isDown("Sprint") and not aiming and not firing and move.Magnitude > 0.5
-	h.WalkSpeed = if aiming then MoveCfg.AimWalkSpeed elseif sprinting then MoveCfg.SprintSpeed else MoveCfg.WalkSpeed
-	h:Move(move, false)
+	local speed = if aiming then MoveCfg.AimWalkSpeed elseif sprinting then MoveCfg.SprintSpeed else MoveCfg.WalkSpeed
+
+	-- Peso: a velocidade persegue o alvo em vez de mudar na hora. Trocar de direção
+	-- passa por uma velocidade menor (o vetor corta a curva), como um corpo pesado.
+	local targetVel = if move.Magnitude > 0.05 then move * speed else Vector3.zero
+	local rate = if targetVel.Magnitude < moveVel.Magnitude - 0.1
+		then MoveCfg.Deceleration
+		elseif sprinting then MoveCfg.SprintAcceleration
+		else MoveCfg.Acceleration
+	-- Aceleração constante: anda no máximo `rate * dt` em direção ao alvo por quadro
+	local delta = targetVel - moveVel
+	local maxStep = rate * dt
+	moveVel = if delta.Magnitude <= maxStep then targetVel else moveVel + delta.Unit * maxStep
+	local currentSpeed = moveVel.Magnitude
+	h.WalkSpeed = currentSpeed
+	h:Move(if currentSpeed > 0.01 then moveVel / currentSpeed else Vector3.zero, false)
 
 	if aiming or firing then
 		local forward = CameraController.getFlatBasis()
-		face(forward, dt, MoveCfg.TurnSpeed * 2)
-	elseif move.Magnitude > 0.1 then
-		face(move, dt)
+		face(forward, dt, MoveCfg.TurnSpeed * 2.5)
+	elseif currentSpeed > 0.5 then
+		-- Correndo, o corpo vira mais devagar
+		local turn = if sprinting then MoveCfg.TurnSpeed * 0.7 else MoveCfg.TurnSpeed
+		face(if move.Magnitude > 0.1 then move:Lerp(moveVel.Unit, 0.5) else moveVel, dt, turn)
 	end
 end
 
@@ -464,8 +490,16 @@ local function updateCover(dt: number, h: Humanoid, r: BasePart)
 	local correction = -n * math.clamp((distance - CoverCfg.Standoff) * 3, -1, 1)
 
 	local speedScale = if aiming then 0.7 else 1
+	coverSlide += (lateral - coverSlide) * (1 - math.exp(-MoveCfg.CoverAcceleration * dt))
+	if lateral == 0 and math.abs(coverSlide) < 0.05 then
+		coverSlide = 0
+	end
+	-- Parado na borda: não deixa o embalo empurrar para fora da cobertura
+	if lateral == 0 and coverEdge ~= 0 and sign(coverSlide) == coverEdge then
+		coverSlide = 0
+	end
 	h.WalkSpeed = MoveCfg.CoverMoveSpeed * speedScale
-	h:Move(t * lateral + correction, false)
+	h:Move(t * coverSlide + correction, false)
 
 	if aiming then
 		local forward = CameraController.getFlatBasis()
@@ -716,6 +750,7 @@ local function onCharacter(newCharacter: Model)
 	travelSpot = nil
 	vaultPlan = nil
 	target = nil
+	moveVel = Vector3.zero
 	setState("Default")
 	CameraController.setYaw(yawOf(r.CFrame.LookVector))
 

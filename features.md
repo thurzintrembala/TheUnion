@@ -327,3 +327,19 @@ valendo no cliente do Roblox) e o botão Select do gamepad. A dica do menu mostr
 | --- | --- |
 | Teclas do menu (`ToggleKeys`) | `src/shared/InventoryConfig.luau` |
 | Texto de ajuda do menu | `src/client/InventoryMenu.luau` (`start`) |
+
+## 17. Peso na movimentação
+
+- **PR:** [#17](https://github.com/thurzintrembala/TheUnion/pull/17) · branch `claude/project-thread-8lmtqu-peso-movimento`
+
+O personagem deixou de mudar de velocidade na hora. Agora acelera e freia com aceleração
+constante: do repouso ao trote em ~0,33 s, do trote à corrida em ~0,55 s, e para em ~0,3 s
+ao soltar o direcional. Inverter a direção precisa frear até parar antes de voltar
+(~0,65 s), e trocar de direção correndo faz uma curva em vez de um giro seco. O corpo vira
+mais devagar (mais ainda correndo). Ao sair do rolamento ou de uma transposição, mantém o
+embalo. Na cobertura, o deslize lateral também acelera e para de forma suave.
+
+| O quê | Onde |
+| --- | --- |
+| Acelerações e giro (`Acceleration`, `SprintAcceleration`, `Deceleration`, `CoverAcceleration`, `TurnSpeed`) | `src/shared/MovementConfig.luau` (`Movement`) |
+| Velocidade com peso (`moveVel`), embalo ao voltar a andar, deslize na cobertura (`coverSlide`) | `src/client/Locomotion.luau` (`updateDefault`, `setState`, `updateCover`) |
