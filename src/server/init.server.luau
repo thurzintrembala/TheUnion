@@ -5,6 +5,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MovementConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MovementConfig"))
 local MovementReplication = require(script:WaitForChild("MovementReplication"))
 local DevCoverCourse = require(script:WaitForChild("DevCoverCourse"))
+local StandardCharacter = require(script:WaitForChild("StandardCharacter"))
+
+StandardCharacter.start()
 
 MovementReplication.start()
 
