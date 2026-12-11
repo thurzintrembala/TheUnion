@@ -215,7 +215,7 @@ function InventoryMenu.start()
 		Parent = window,
 	})
 	Ui.label({
-		Text = "[I] fechar   ·   clique num item equipado para guardar, num item da mochila para equipar",
+		Text = "[I] ou [B] fechar   ·   clique num item equipado para guardar, num item da mochila para equipar",
 		TextSize = 13,
 		TextColor3 = Ui.Colors.Muted,
 		Position = UDim2.fromOffset(0, 36),
