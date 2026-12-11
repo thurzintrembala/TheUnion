@@ -24,4 +24,7 @@ Os serviços usam `$ignoreUnknownInstances: true`, então o Rojo não apaga o qu
 - Edite scripts sempre pelos arquivos `.luau` em `src/`. Nunca edite pelo MCP do Studio (`multi_edit`) um script que o Rojo gerencia: a próxima sincronização sobrescreve a mudança.
 - Use o MCP do Studio para inspecionar a árvore, dar play, ler o console, tirar prints e montar o mundo 3D (mapa, peças, assets). Depois de mudar o mundo, salve o place.
 - `save_place` nunca publica o jogo. Não publique nada no Roblox sem pedido explícito.
-- Não crie repositório remoto nem faça push sem pedido explícito.
+- Commit, push e PR estão autorizados pelo Arthur para todo trabalho feito no projeto: não peça aprovação para isso.
+- Um commit e um PR por feature, o mais granular possível; PRs dependentes ficam empilhados em ordem.
+- Registre cada feature em `features.md` (o que faz, PR e arquivos onde está no código).
+- Não faça merge de PR e não crie repositório remoto sem pedido explícito.
