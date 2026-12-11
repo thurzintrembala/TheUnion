@@ -7,8 +7,10 @@ local MovementReplication = require(script:WaitForChild("MovementReplication"))
 local DevCoverCourse = require(script:WaitForChild("DevCoverCourse"))
 local StandardCharacter = require(script:WaitForChild("StandardCharacter"))
 local Inventory = require(script:WaitForChild("Inventory"))
+local GearVisuals = require(script:WaitForChild("GearVisuals"))
 
 Inventory.start()
+GearVisuals.start()
 StandardCharacter.start()
 
 MovementReplication.start()
