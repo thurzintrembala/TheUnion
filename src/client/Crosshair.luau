@@ -31,6 +31,7 @@ local shotgunRing: Frame
 local shotgunStroke: UIStroke
 local pistolParts: { left: Frame, right: Frame }
 local allBars: { Frame } = {}
+local shownRadius = 0 -- raio desenhado, suavizado para abrir e fechar sem saltos
 
 local function bar(parent: Instance, size: Vector2, rotation: number?): Frame
 	local frame = Ui.frame({
@@ -91,7 +92,7 @@ local function aimingAtTarget(): boolean
 	return false
 end
 
-local function step()
+local function step(dt: number)
 	local weapon = CombatClient.getWeapon()
 	local visible = weapon ~= nil and not InventoryMenu.isOpen()
 	root.Visible = visible
@@ -104,7 +105,11 @@ local function step()
 		frame.Visible = name == weapon.crosshair
 	end
 
-	local radius = math.max(Crosshair.spreadToPixels(CombatClient.getSpread()), 5)
+	-- Abre rápido no disparo e acompanha o fechamento da dispersão real
+	local wanted = math.max(Crosshair.spreadToPixels(CombatClient.getSpread()), 5)
+	local speed = if wanted > shownRadius then 45 else 25
+	shownRadius += (wanted - shownRadius) * (1 - math.exp(-speed * dt))
+	local radius = shownRadius
 	local color = if aimingAtTarget() then ON_TARGET else NORMAL
 	local reloading = CombatClient.getReloadProgress() ~= nil
 	local transparency = if reloading then 0.65 else 0
@@ -167,7 +172,8 @@ function Crosshair.start()
 	}
 
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
-	RunService.RenderStepped:Connect(step)
+	-- Depois do combate (Camera + 2), para a mira abrir no mesmo quadro do disparo.
+	RunService:BindToRenderStep("TheUnionCrosshair", Enum.RenderPriority.Camera.Value + 3, step)
 end
 
 function Crosshair.getRoot(): Frame
