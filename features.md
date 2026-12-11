@@ -316,7 +316,7 @@ cobertura sugerida conforme o mouse se move.
 
 ## 16. Inventário abre também com B (tecla I bloqueada no Studio)
 
-- **PR:** _(preencher)_ · branch `claude/project-thread-azyrxb-inventario-tecla`
+- **PR:** [#16](https://github.com/thurzintrembala/TheUnion/pull/16) · branch `claude/project-thread-azyrxb-inventario-tecla`
 
 O inventário não abria no play do Studio: o Roblox Studio consome as teclas I e O antes
 de chegarem ao jogo (o `InputBegan` nem dispara; outras letras chegam normalmente). O
