@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared:WaitForChild("Items"))
 local StatsConfig = require(Shared:WaitForChild("StatsConfig"))
+local Talents = require(Shared:WaitForChild("Talents"))
 local WeaponRolls = require(Shared:WaitForChild("WeaponRolls"))
 local InventoryMenu = require(script.Parent:WaitForChild("InventoryMenu"))
 local InventoryState = require(script.Parent:WaitForChild("InventoryState"))
@@ -42,6 +43,10 @@ local function describeWeapon(item: Item, uid: string?): string
 				parts,
 				string.format("+%s %s", StatsConfig.format(stat.key, stat.value), StatsConfig.Names[stat.key] or stat.key)
 			)
+		end
+		local talent = Talents.get(roll.effect)
+		if talent then
+			table.insert(parts, "◆ " .. talent.name .. ": " .. talent.description)
 		end
 	end
 	return table.concat(parts, "  ·  ")

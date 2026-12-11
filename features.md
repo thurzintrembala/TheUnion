@@ -596,3 +596,44 @@ roxo (Épica), laranja (Lendária) e vermelho (Única).
 | Linhas na cor da raridade, ordem da mochila, `getWindow` | `src/client/InventoryMenu.luau` |
 | Texto das armas (dano, pente, stats) | `src/client/StatsPanel.luau` (`describeWeapon`) |
 | Menu temporário de testes | `src/client/DevLootPanel.luau` |
+
+## 29. Infraestrutura de efeitos e mecânicas (roxas, laranjas, vermelhas)
+
+- **PR:** [#29](https://github.com/thurzintrembala/TheUnion/pull/29) · branch `claude/project-thread-j64h0d-efeitos`
+
+Sistema para criar efeitos passivos e mecânicas de arma sem mexer no combate. Nenhum efeito
+concreto foi criado ainda: há só o modelo comentado `TalentDefs/_Modelo.luau`.
+
+- **Um arquivo por efeito** em `src/shared/TalentDefs/<Id>.luau`, carregado sozinho
+  (arquivos que começam com "_" são ignorados).
+- **Roxa:** `rarity = "Purple"` coloca o efeito no sorteio de qualquer arma roxa (com
+  `classes` opcional para limitar a tipos de arma e `weight` para o peso).
+- **Laranja / vermelha:** `rarity = "Orange"`/`"Red"`; o modelo de arma em `Items.luau`
+  aponta para ele com `effect = "<Id>"` (vermelhas também com `fixedStats`).
+- **Estático (`modify`):** ajusta os números da arma e os stats da mão; cliente e servidor
+  veem igual (roda dentro de `WeaponRolls.resolve`).
+- **Dinâmico (`hooks`, no servidor):** `onFire`, `modifyDamage` (multiplicador por
+  projétil, recebe alvo, distância, cabeça, crítico e escudo do alvo), `onHit`, `onKill`,
+  `onReload` (pente cheio ou cada cartucho), `onEquip`/`onUnequip` (arma entra/sai da mão).
+  Cada hook recebe um contexto com jogador, slot, arma, rolagem, um `state` livre por
+  jogador (acúmulos, recargas internas; zera ao renascer) e `addBuff(stat, valor, duração,
+  tag)`. Por padrão só a arma na mão age; `whileHolstered = true` faz agir guardada.
+- **Buffs temporários** somam nos stats do combate no servidor e vão para o cliente
+  (atributo `TU_Buffs`), então cadência, precisão, recarga e estabilidade também valem na
+  mira e no disparo locais. Erros num efeito aparecem no Output sem quebrar o combate.
+- O inventário mostra "◆ Nome: descrição" do efeito de cada arma.
+
+Testado no Studio com um efeito temporário (não incluído no PR): +5 no pente, dano ×2,
+buff de cadência por 3 s ao acertar e buffs ao entrar/sair da mão, todos funcionando.
+
+| O quê | Onde |
+| --- | --- |
+| Tipos (`Talent`, `Context`, `HitInfo`, `Hooks`), registro, sorteio das roxas | `src/shared/Talents.luau` |
+| Modelo comentado para copiar | `src/shared/TalentDefs/_Modelo.luau` |
+| Sorteio do efeito das roxas e `modify` na resolução da arma | `src/shared/WeaponRolls.luau` (`roll`, `resolve`) |
+| Hooks, estado por jogador, buffs, `damageMultiplier` | `src/server/TalentRuntime.luau` |
+| Chamadas dos hooks e buffs nos stats do combate | `src/server/Combat.luau` (`setActive`, `statsWith`, `onFire`, `onReload`) |
+| Atributo dos buffs (`BuffsAttribute`) | `src/shared/CombatConfig.luau` |
+| Buffs no cliente | `src/client/CombatClient.luau` (`readBuffs`, `stat`) |
+| Efeito no texto da arma | `src/client/StatsPanel.luau` (`describeWeapon`) |
+| Inicialização | `src/server/init.server.luau` |

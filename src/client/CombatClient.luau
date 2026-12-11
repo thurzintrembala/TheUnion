@@ -7,6 +7,7 @@
 -- Mirar (botão direito) dá leve zoom (FOV por arma), reduz a dispersão e a velocidade
 -- (Locomotion). Rolar dispensa a mira (Locomotion.aimBlocked).
 
+local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -83,10 +84,24 @@ local function weaponIn(slot: string?): (Weapon?, { [string]: number })
 	return WeaponRolls.resolve(item, roll)
 end
 
--- Stat do jogador somado ao da arma na mão (limites de StatsConfig.Max).
+-- Buffs temporários dos efeitos (publicados pelo servidor).
+local buffs: { [string]: number } = {}
+local function readBuffs()
+	local raw = player:GetAttribute(CombatConfig.BuffsAttribute)
+	local decoded: any = nil
+	if typeof(raw) == "string" then
+		local ok, result = pcall(HttpService.JSONDecode, HttpService, raw)
+		decoded = if ok then result else nil
+	end
+	buffs = if typeof(decoded) == "table" then decoded else {}
+end
+player:GetAttributeChangedSignal(CombatConfig.BuffsAttribute):Connect(readBuffs)
+readBuffs()
+
+-- Stat do jogador somado ao da arma na mão e aos buffs (limites de StatsConfig.Max).
 local function stat(key: string): number
 	local _, weaponStats = weaponIn(activeSlot)
-	local value = StatsConfig.read(player, key) + (weaponStats[key] or 0)
+	local value = StatsConfig.read(player, key) + (weaponStats[key] or 0) + (buffs[key] or 0)
 	local limit = StatsConfig.Max[key]
 	return if limit then math.min(value, limit) else value
 end
