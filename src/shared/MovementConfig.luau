@@ -71,8 +71,8 @@ MovementConfig.Camera = {
 	ShoulderOffset = 1.9,
 	HeightOffset = 0.35,
 	Distance = 7.5,
-	AimShoulderOffset = 1.45,
-	AimDistance = 3.4,
+	AimShoulderOffset = 2.1, -- longe o bastante para a cabeça não tapar a mira
+	AimDistance = 4.8,
 	CoverDistance = 6.5,
 
 	Smoothing = 14, -- suavização das transições (ombro, zoom, FOV)
