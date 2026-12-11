@@ -11,6 +11,7 @@ local GearVisuals = require(script:WaitForChild("GearVisuals"))
 local PlayerStats = require(script:WaitForChild("PlayerStats"))
 local Combat = require(script:WaitForChild("Combat"))
 local WeaponVisuals = require(script:WaitForChild("WeaponVisuals"))
+local DevShootingRange = require(script:WaitForChild("DevShootingRange"))
 
 Inventory.start()
 GearVisuals.start()
@@ -24,3 +25,5 @@ MovementReplication.start()
 if MovementConfig.DevCourseInStudio and RunService:IsStudio() then
 	DevCoverCourse.buildIfNoCover()
 end
+-- Depois do campo de coberturas: o campo de tiro também cria coberturas marcadas.
+DevShootingRange.start()
