@@ -173,6 +173,17 @@ function CoverQuery.fromCamera(cameraCFrame: CFrame, rootPosition: Vector3, root
 	return CoverQuery.resolveSpot(hit.Position, approach, rootHeight)
 end
 
+-- O caminho em linha reta até o ponto de cobertura está livre (na altura da cintura)?
+function CoverQuery.pathClear(rootPosition: Vector3, groundY: number, spot: Spot): boolean
+	local from = Vector3.new(rootPosition.X, groundY + CoverCfg.WaistHeight, rootPosition.Z)
+	local to = Vector3.new(spot.position.X, spot.groundY + CoverCfg.WaistHeight, spot.position.Z)
+	local offset = to - from
+	if offset.Magnitude < 0.5 then
+		return true
+	end
+	return workspace:Raycast(from, offset, params()) == nil
+end
+
 -- Cobertura mais próxima ao redor, preferindo a direção dada (câmera ou movimento).
 function CoverQuery.nearby(rootPosition: Vector3, groundY: number, rootHeight: number, preferDir: Vector3): Spot?
 	local origin = Vector3.new(rootPosition.X, groundY + CoverCfg.WaistHeight, rootPosition.Z)

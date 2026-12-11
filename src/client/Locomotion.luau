@@ -74,6 +74,7 @@ local vaultFacing = Vector3.new(0, 0, -1)
 -- Alvo de cobertura (marcador)
 local target: Spot? = nil
 local targetRefresh = 0
+local refreshTarget: (r: BasePart) -> () -- definida mais abaixo
 
 -- Replicação
 local stateRemote: RemoteEvent? = nil
@@ -274,12 +275,8 @@ local function onCoverPressed()
 		return
 	end
 	if state == "Default" then
+		refreshTarget(r)
 		local spot = target
-		if not spot then
-			local forward = CameraController.getFlatBasis()
-			local move = worldMove()
-			spot = CoverQuery.nearby(r.Position, groundY(), rootHeight, if move.Magnitude > 0.2 then move else forward)
-		end
 		if spot then
 			startTravel(spot)
 		end
@@ -514,23 +511,39 @@ end
 -- Alvo, dicas, câmera e replicação
 ---------------------------------------------------------------------------
 
-local function refreshTarget(r: BasePart)
+refreshTarget = function(r: BasePart)
 	local camera = workspace.CurrentCamera
 	if not camera or (state ~= "Default" and state ~= "Cover") then
 		target = nil
 		return
 	end
-	local spot = CoverQuery.fromCamera(camera.CFrame, r.Position, rootHeight)
-	if spot and state == "Cover" then
-		-- Ignora a própria cobertura em que já está
-		if (CoverQuery.flat(spot.position) - CoverQuery.flat(r.Position)).Magnitude < 3 then
+	local ground = groundY()
+	local forward = CameraController.getFlatBasis()
+	local move = worldMove()
+	local prefer = if move.Magnitude > 0.2 then move else forward
+
+	-- Fora da cobertura, uma cobertura colada no personagem tem prioridade sobre a mirada.
+	local close: Spot? = nil
+	if state == "Default" and not aiming then
+		close = CoverQuery.nearby(r.Position, ground, rootHeight, prefer)
+		if close and (CoverQuery.flat(close.position) - CoverQuery.flat(r.Position)).Magnitude > 2.5 then
+			close = nil
+		end
+	end
+
+	local spot = close or CoverQuery.fromCamera(camera.CFrame, r.Position, rootHeight)
+	if spot and spot ~= close then
+		local distance = (CoverQuery.flat(spot.position) - CoverQuery.flat(r.Position)).Magnitude
+		if state == "Cover" and distance < 3 then
+			-- Ignora a própria cobertura em que já está
+			spot = nil
+		elseif not CoverQuery.pathClear(r.Position, ground, spot) then
+			-- Algo no caminho (por exemplo, a mureta em que está encostado)
 			spot = nil
 		end
 	end
 	if not spot and state == "Default" and not aiming then
-		local forward = CameraController.getFlatBasis()
-		local move = worldMove()
-		spot = CoverQuery.nearby(r.Position, groundY(), rootHeight, if move.Magnitude > 0.2 then move else forward)
+		spot = CoverQuery.nearby(r.Position, ground, rootHeight, prefer)
 	end
 	target = spot
 end
