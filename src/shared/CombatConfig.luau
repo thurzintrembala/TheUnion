@@ -38,6 +38,18 @@ CombatConfig.RateSlack = 0.75 -- aceita disparos até 25% mais rápidos que o rp
 CombatConfig.OriginTolerance = 9 -- distância máxima da origem até o HumanoidRootPart
 CombatConfig.HitTolerance = 7 -- distância máxima do ponto de acerto até a parte atingida
 
+-- Caixa de munição (repõe a reserva de todas as armas equipadas)
+CombatConfig.AmmoCrate = {
+	Tag = "TU_AmmoCrate", -- Part ou Model com esta tag vira uma caixa
+	ActionText = "Repor munição",
+	ObjectText = "Caixa de munição",
+	Key = Enum.KeyCode.E,
+	GamepadKey = Enum.KeyCode.ButtonX,
+	HoldDuration = 0.5,
+	Distance = 8,
+	Cooldown = 1,
+}
+
 -- Não dá para atirar logo após rolar, transpor ou trocar de arma.
 CombatConfig.RollRecovery = 0.1
 

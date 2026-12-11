@@ -7,6 +7,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local MovementConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MovementConfig"))
+local AmmoCrate = require(script.Parent:WaitForChild("AmmoCrate"))
 
 local DevCoverCourse = {}
 
@@ -72,6 +73,9 @@ function DevCoverCourse.buildIfNoCover()
 	-- Esquina em L, para canto interno e externo
 	block(folder, "Corner_L1", Vector3.new(12, 3, 1.5), at(26, -60, 3), LOW_COLOR, true)
 	block(folder, "Corner_L2", Vector3.new(1.5, 3, 10), at(31.25, -54.25, 3), LOW_COLOR, true)
+
+	-- Caixa de munição perto do início
+	AmmoCrate.build(CFrame.new(-4, floorY, -10), folder)
 
 	-- Obstáculos para transpor: médio (escala) e um pouco mais alto que o personagem
 	block(folder, "VaultWall_Mid", Vector3.new(8, 4.5, 1.5), at(-36, -20, 4.5), LOW_COLOR, true)
