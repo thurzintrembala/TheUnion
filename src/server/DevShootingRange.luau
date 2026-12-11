@@ -19,6 +19,7 @@ local Items = require(Shared:WaitForChild("Items"))
 local MovementConfig = require(Shared:WaitForChild("MovementConfig"))
 local RangeConfig = require(Shared:WaitForChild("RangeConfig"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
+local AmmoCrate = require(script.Parent:WaitForChild("AmmoCrate"))
 local Combat = require(script.Parent:WaitForChild("Combat"))
 local Damageable = require(script.Parent:WaitForChild("Damageable"))
 local GearVisuals = require(script.Parent:WaitForChild("GearVisuals"))
@@ -250,6 +251,9 @@ local function build()
 	block("PlayerCover_B", Vector3.new(8, 3, 1.5), at(20, -7, 3), LOW_COLOR, true)
 	block("PlayerCover_High", Vector3.new(6, 8, 1.5), at(32, -7, 8), HIGH_COLOR, true)
 	block("PlayerCover_C", Vector3.new(6, 3, 1.5), at(44, -7, 3), LOW_COLOR, true)
+
+	-- Caixa de munição ao lado da linha de tiro
+	AmmoCrate.build(ground(-4, 2), folder)
 
 	-- Coberturas do lado dos alvos
 	block("TargetCover_A", Vector3.new(5, 3, 1.5), at(6, -37.5, 3), LOW_COLOR, true)

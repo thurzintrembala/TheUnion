@@ -12,11 +12,13 @@ local PlayerStats = require(script:WaitForChild("PlayerStats"))
 local Combat = require(script:WaitForChild("Combat"))
 local WeaponVisuals = require(script:WaitForChild("WeaponVisuals"))
 local DevShootingRange = require(script:WaitForChild("DevShootingRange"))
+local AmmoCrate = require(script:WaitForChild("AmmoCrate"))
 
 Inventory.start()
 GearVisuals.start()
 PlayerStats.start()
 Combat.start()
+AmmoCrate.start()
 WeaponVisuals.start()
 StandardCharacter.start()
 

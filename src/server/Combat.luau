@@ -303,6 +303,27 @@ local function onSwitch(player: Player, value: unknown)
 	state.readyAt = os.clock() + weapon.swapTime * 0.6
 end
 
+-- Repõe a reserva de todas as armas equipadas (caixa de munição). O pente não muda.
+-- Retorna se alguma arma ganhou munição.
+function Combat.refillReserve(player: Player): boolean
+	local state = states[player]
+	if not state then
+		return false
+	end
+	local changed = false
+	for slot, ammo in state.ammo do
+		local weapon = weaponIn(player, slot)
+		if weapon and ammo.reserve < weapon.reserve then
+			ammo.reserve = weapon.reserve
+			changed = true
+		end
+	end
+	if changed then
+		publishAmmo(player, state)
+	end
+	return changed
+end
+
 -- Chamado a cada acerto validado (o campo de tiro usa para medir TTK).
 function Combat.onHit(callback: (Player, HitReport) -> ())
 	table.insert(hitListeners, callback)

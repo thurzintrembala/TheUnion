@@ -444,3 +444,22 @@ altura replicados). O campo de testes ganhou dois muros para isso (4,5 e 6 studs
 | Braços esticados ao topo | `src/client/WeaponPose.luau` (`REACH_UP`) |
 | Grupo de colisão, atributos de início e altura | `src/server/MovementReplication.luau` |
 | Muros de teste `VaultWall_Mid` (4,5) e `VaultWall_Tall` (6) | `src/server/DevCoverCourse.luau` |
+
+## 23. Caixa de munição
+
+- **PR:** [#23](https://github.com/thurzintrembala/TheUnion/pull/23) · branch `claude/project-thread-8lmtqu-caixa-municao`
+
+Caixa que repõe o estoque (reserva) de munição de todas as armas equipadas: chegue perto
+e segure **E** (X no gamepad) por 0,5 s. O pente não muda; depois é só recarregar. Uso
+ilimitado, com 1 s de intervalo por jogador. Qualquer Part ou Model com a tag
+`TU_AmmoCrate` vira uma caixa, então dá para colocá-las no mapa direto no Studio. Os campos
+de teste ganharam uma caixa cada (perto do início e ao lado da linha de tiro), feita de
+Parts: caixa verde-oliva com faixa amarela e cartuchos na tampa.
+
+| O quê | Onde |
+| --- | --- |
+| Tag, textos, tecla, tempo de segurar, distância, intervalo | `src/shared/CombatConfig.luau` (`AmmoCrate`) |
+| Prompt nas caixas marcadas, modelo da caixa (`AmmoCrate.build`) | `src/server/AmmoCrate.luau` |
+| Repor a reserva no servidor (`Combat.refillReserve`) | `src/server/Combat.luau` |
+| Inicialização | `src/server/init.server.luau` |
+| Caixas nos campos de teste | `src/server/DevCoverCourse.luau`, `src/server/DevShootingRange.luau` |
