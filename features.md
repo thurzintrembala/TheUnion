@@ -93,3 +93,21 @@ menu tira a peça na hora.
 | --- | --- |
 | Formato, cor e posição de cada peça por slot (`VISUALS`), `GearVisuals.apply` | `src/server/GearVisuals.luau` |
 | Inicialização | `src/server/init.server.luau` |
+
+## 6. Stats: vida, escudo, crítico e dano
+
+- **PR:** [#5](https://github.com/thurzintrembala/TheUnion/pull/5) · branch `claude/project-thread-5chvts-stats`
+
+Cada peça vestível soma atributos ao personagem (as armas terão efeitos próprios). O escudo
+é a principal defesa: o dano consome o escudo primeiro e só depois a vida. Com o conjunto
+Vigília completo o personagem fica com **33.000 de escudo e 3.000 de vida**, 20% de chance
+de crítico e +55% de dano crítico. A regeneração automática de vida do Roblox é desligada.
+O menu de inventário mostra o que cada peça soma e o total em "Atributos".
+
+| O quê | Onde |
+| --- | --- |
+| Lista de stats, valores base, nomes, formatação, atributos usados | `src/shared/StatsConfig.luau` |
+| Stats de cada peça do conjunto (campo `stats`) | `src/shared/Items.luau` |
+| Escudo/vida de qualquer modelo: `apply` (escudo antes da vida), `setMax`, `restore` | `src/server/Damageable.luau` |
+| Soma por jogador, atributos `TU_Stat_*`, vida/escudo máximos no personagem | `src/server/PlayerStats.luau` |
+| Stats no menu (por item e total) | `src/client/StatsPanel.luau` |

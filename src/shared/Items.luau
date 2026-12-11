@@ -16,6 +16,8 @@ export type Item = {
 	set: string?,
 	weaponClass: WeaponClass?,
 	description: string?,
+	-- Atributos que a peça soma ao personagem (StatsConfig). Armas não têm.
+	stats: { [string]: number }?,
 }
 
 Items.SetName = "Vigília"
@@ -26,14 +28,64 @@ local function add(item: Item)
 	catalog[item.id] = item
 end
 
--- Equipamentos vestíveis (um por slot)
-add({ id = "VIG_Head", name = "Máscara Vigília", kind = "Gear", slot = "Head", set = "Vigília" })
-add({ id = "VIG_Chest", name = "Colete Vigília", kind = "Gear", slot = "Chest", set = "Vigília" })
-add({ id = "VIG_Backpack", name = "Mochila Vigília", kind = "Gear", slot = "Backpack", set = "Vigília" })
-add({ id = "VIG_Gloves", name = "Luvas Vigília", kind = "Gear", slot = "Gloves", set = "Vigília" })
-add({ id = "VIG_Holster", name = "Coldre Vigília", kind = "Gear", slot = "Holster", set = "Vigília" })
-add({ id = "VIG_Legs", name = "Calças Vigília", kind = "Gear", slot = "Legs", set = "Vigília" })
-add({ id = "VIG_Boots", name = "Botas Vigília", kind = "Gear", slot = "Boots", set = "Vigília" })
+-- Equipamentos vestíveis (um por slot). Escudo é o atributo principal de cada peça;
+-- vida, crítico e dano entram em quantidades menores.
+add({
+	id = "VIG_Head",
+	name = "Máscara Vigília",
+	kind = "Gear",
+	slot = "Head",
+	set = "Vigília",
+	stats = { Shield = 4000, CritChance = 0.06, HeadshotDamage = 0.1 },
+})
+add({
+	id = "VIG_Chest",
+	name = "Colete Vigília",
+	kind = "Gear",
+	slot = "Chest",
+	set = "Vigília",
+	stats = { Shield = 9000, Health = 500, CritDamage = 0.12 },
+})
+add({
+	id = "VIG_Backpack",
+	name = "Mochila Vigília",
+	kind = "Gear",
+	slot = "Backpack",
+	set = "Vigília",
+	stats = { Shield = 6000, CritDamage = 0.1 },
+})
+add({
+	id = "VIG_Gloves",
+	name = "Luvas Vigília",
+	kind = "Gear",
+	slot = "Gloves",
+	set = "Vigília",
+	stats = { Shield = 3000, CritChance = 0.05, WeaponDamage = 0.05 },
+})
+add({
+	id = "VIG_Holster",
+	name = "Coldre Vigília",
+	kind = "Gear",
+	slot = "Holster",
+	set = "Vigília",
+	stats = { Shield = 3000, Health = 300, CritChance = 0.04 },
+})
+add({
+	id = "VIG_Legs",
+	name = "Calças Vigília",
+	kind = "Gear",
+	slot = "Legs",
+	set = "Vigília",
+	stats = { Shield = 4500, WeaponDamage = 0.05 },
+})
+add({
+	id = "VIG_Boots",
+	name = "Botas Vigília",
+	kind = "Gear",
+	slot = "Boots",
+	set = "Vigília",
+	stats = { Shield = 3500, Health = 200, CritDamage = 0.08 },
+})
 
 -- Armas
 add({
