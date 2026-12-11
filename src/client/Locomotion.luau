@@ -78,6 +78,9 @@ local vaultStart = 0
 local vaultFrom = Vector3.zero
 local vaultPlan: VaultPlan? = nil
 local vaultFacing = Vector3.new(0, 0, -1)
+local vaultStartServer = 0
+local vaultGroups: { [BasePart]: string } = {} -- grupo de colisão original de cada parte
+local vaultCheck: { at: number, ok: boolean, part: BasePart? } = { at = 0, ok = false, part = nil }
 
 -- Alvo de cobertura (marcador)
 local target: Spot? = nil
@@ -250,7 +253,20 @@ local function startVault(plan: VaultPlan, spot: Spot)
 	vaultPlan = plan
 	vaultFrom = r.Position
 	vaultStart = os.clock()
+	vaultStartServer = workspace:GetServerTimeNow()
 	vaultFacing = -spot.normal
+	-- Sem colisão com o cenário enquanto passa por cima (grupo de colisão criado pelo
+	-- servidor): senão a física empurra o corpo para fora do obstáculo e ele treme.
+	vaultGroups = {}
+	local character = r.Parent
+	if character then
+		for _, part in character:GetDescendants() do
+			if part:IsA("BasePart") then
+				vaultGroups[part] = part.CollisionGroup
+				part.CollisionGroup = MovementConfig.VaultCollisionGroup
+			end
+		end
+	end
 	cover = nil
 	h:ChangeState(Enum.HumanoidStateType.Physics)
 	setState("Vault")
@@ -277,8 +293,8 @@ local function coverTap()
 		end
 	end
 
-	-- Transpor
-	if spot.low and move:Dot(-spot.normal) > 0.5 then
+	-- Transpor (mureta baixa ou obstáculo até um pouco mais alto que o personagem)
+	if move:Dot(-spot.normal) > 0.5 then
 		local plan = CoverQuery.planVault(spot, rootHeight)
 		if plan then
 			startVault(plan, spot)
@@ -540,6 +556,50 @@ local function updateCover(dt: number, h: Humanoid, r: BasePart)
 	end
 end
 
+-- Pontos-chave da trajetória do HumanoidRootPart ao transpor (tempo 0..1 e posição).
+local function vaultKeys(plan: VaultPlan, from: Vector3, n: Vector3): { { t: number, p: Vector3 } }
+	local nearFlat = CoverQuery.flat(plan.nearFace)
+	local farFlat = CoverQuery.flat(plan.farFace)
+	local function at(flat: Vector3, y: number): Vector3
+		return Vector3.new(flat.X, y, flat.Z)
+	end
+	if plan.height > CoverCfg.MantleHeight then
+		-- Escalar: sobe colado à parede com as mãos no topo, passa o corpo agachado por
+		-- cima e desce do outro lado.
+		return {
+			{ t = 0, p = from },
+			{ t = 0.18, p = at(nearFlat + n * 0.9, from.Y + 0.6) },
+			{ t = 0.42, p = at(nearFlat + n * 0.7, plan.topY - 0.2) },
+			{ t = 0.62, p = at(nearFlat:Lerp(farFlat, 0.5), plan.topY + 1.35) },
+			{ t = 0.78, p = at(farFlat - n * 0.3, plan.topY + 1.2) },
+			{ t = 1, p = plan.land },
+		}
+	end
+	-- Saltar apoiado: mão no topo, corpo passa de lado e aterrissa embalado.
+	return {
+		{ t = 0, p = from },
+		{ t = 0.3, p = at(nearFlat + n * 0.3, plan.topY + 0.95) },
+		{ t = 0.58, p = at(farFlat - n * 0.2, plan.topY + 1.3) },
+		{ t = 1, p = plan.land },
+	}
+end
+
+-- Catmull-Rom pelos pontos-chave (curva suave que passa por todos eles).
+local function samplePath(keys: { { t: number, p: Vector3 } }, phase: number): Vector3
+	local count = #keys
+	local i = 1
+	while i < count - 1 and phase > keys[i + 1].t do
+		i += 1
+	end
+	local k1, k2 = keys[i], keys[i + 1]
+	local p0 = if i > 1 then keys[i - 1].p else k1.p
+	local p3 = if i + 2 <= count then keys[i + 2].p else k2.p
+	local p1, p2 = k1.p, k2.p
+	local u = math.clamp((phase - k1.t) / math.max(k2.t - k1.t, 1e-3), 0, 1)
+	local u2, u3 = u * u, u * u * u
+	return 0.5 * ((2 * p1) + (-p0 + p2) * u + (2 * p0 - 5 * p1 + 4 * p2 - p3) * u2 + (-p0 + 3 * p1 - 3 * p2 + p3) * u3)
+end
+
 local function updateVault(dt: number, h: Humanoid, r: BasePart)
 	local plan = vaultPlan
 	if not plan then
@@ -547,19 +607,19 @@ local function updateVault(dt: number, h: Humanoid, r: BasePart)
 		setState("Default")
 		return
 	end
-	local phase = math.clamp((os.clock() - vaultStart) / CoverCfg.VaultDuration, 0, 1)
-	local eased = phase * phase * (3 - 2 * phase)
-	local flat = vaultFrom:Lerp(plan.land, eased)
-	local peak = math.max(vaultFrom.Y, plan.topY + r.Size.Y / 2 + 0.7)
-	local baseY = vaultFrom.Y + (plan.land.Y - vaultFrom.Y) * eased
-	local y = baseY + (peak - baseY) * math.sin(math.pi * phase)
-	local position = Vector3.new(flat.X, y, flat.Z)
+	local duration = CoverQuery.vaultDuration(plan.height)
+	local phase = math.clamp((os.clock() - vaultStart) / duration, 0, 1)
+	local position = samplePath(vaultKeys(plan, vaultFrom, -vaultFacing), phase)
 
 	local previous = r.Position
 	r.CFrame = CFrame.new(position) * CFrame.Angles(0, yawOf(vaultFacing), 0)
 	r.AssemblyLinearVelocity = (position - previous) / math.max(dt, 1 / 240)
 
 	if phase >= 1 then
+		for part, group in vaultGroups do
+			part.CollisionGroup = group
+		end
+		vaultGroups = {}
 		r.AssemblyLinearVelocity = vaultFacing * MoveCfg.WalkSpeed * 0.5
 		h:ChangeState(Enum.HumanoidStateType.Freefall)
 		vaultPlan = nil
@@ -624,8 +684,17 @@ local function hintText(): string
 			local lateral = move:Dot(CoverQuery.tangent(spot.normal))
 			if coverEdge ~= 0 and lateral * coverEdge > 0.3 then
 				return "[Espaço] Contornar"
-			elseif spot.low and move:Dot(-spot.normal) > 0.5 then
-				return "[Espaço] Transpor"
+			elseif move:Dot(-spot.normal) > 0.5 then
+				-- O plano de transpor custa alguns raycasts: guardado por 0,15 s
+				local now = os.clock()
+				if now >= vaultCheck.at or vaultCheck.part ~= spot.part then
+					vaultCheck.at = now + 0.15
+					vaultCheck.part = spot.part
+					vaultCheck.ok = CoverQuery.planVault(spot, rootHeight) ~= nil
+				end
+				if vaultCheck.ok then
+					return "[Espaço] Transpor"
+				end
 			end
 		end
 		return if target then "[Segure Espaço] Próxima cobertura" else "[Espaço] Sair da cobertura"
@@ -637,7 +706,9 @@ local function replicate()
 	local spot = cover
 	local pose = state :: string
 	local low = state == "Cover" and spot ~= nil and spot.low
-	local key = string.format("%s|%s|%s|%d|%s", pose, tostring(low), tostring(aiming), coverLean, tostring(rollStart))
+	local plan = vaultPlan
+	local vaultHeight = if state == "Vault" and plan then math.floor(plan.height * 10 + 0.5) / 10 else 0
+	local key = string.format("%s|%s|%s|%d|%s|%s", pose, tostring(low), tostring(aiming), coverLean, tostring(rollStart), tostring(vaultHeight))
 
 	Pose.setLocal({
 		pose = pose,
@@ -645,11 +716,13 @@ local function replicate()
 		aim = aiming,
 		lean = coverLean,
 		rollStart = if state == "Roll" then rollStartServer else nil,
+		vaultStart = if state == "Vault" then vaultStartServer else nil,
+		vaultHeight = vaultHeight,
 	})
 
 	if key ~= lastSent and stateRemote then
 		lastSent = key
-		stateRemote:FireServer({ pose = pose, low = low, aim = aiming, lean = coverLean })
+		stateRemote:FireServer({ pose = pose, low = low, aim = aiming, lean = coverLean, vaultHeight = vaultHeight })
 	end
 end
 

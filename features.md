@@ -415,3 +415,32 @@ Sai em impulso e desacelera até levantar; ao terminar, mantém o embalo (featur
 | Duração, distância, recarga, fases (`DiveEnd`, `RollEnd`, `DiveLift`) | `src/shared/MovementConfig.luau` (`Roll`) |
 | Pose em três fases (mergulho, cambalhota, levantar) | `src/client/Pose.luau` (`updateRig`) |
 | Velocidade ao longo do rolamento | `src/client/Locomotion.luau` (`updateRoll`) |
+
+## 22. Transpor obstáculos mais altos, com animação nova
+
+- **PR:** [#22](https://github.com/thurzintrembala/TheUnion/pull/22) · branch `claude/project-thread-8lmtqu-transpor`
+
+Antes só dava para transpor coberturas baixas, num arco simples. Agora, encostado numa
+cobertura e empurrando contra ela, Espaço transpõe qualquer obstáculo de até **6,2 studs**
+(o personagem tem ~5,2) e até 4 studs de espessura. Acima disso (muros de 8) segue sem
+transpor. A dica "[Espaço] Transpor" só aparece quando dá.
+
+- **Até 3,6 studs, salto apoiado (0,6 s):** tronco à frente, mão no topo, pernas encolhidas
+  passando de lado e aterrissagem agachada.
+- **De 3,6 a 6,2 studs, escalada (1,1 s):** braços esticados ao topo, pernas empurrando a
+  parede, corpo curvado passando agachado por cima e queda amortecida do outro lado.
+
+A trajetória é uma curva suave (Catmull-Rom) por pontos-chave colados à parede, ao topo e
+à borda de lá. Durante a transposição o corpo fica num grupo de colisão que não colide com o
+cenário (sem tremer nem ser empurrado). Os outros jogadores veem a mesma animação (início e
+altura replicados). O campo de testes ganhou dois muros para isso (4,5 e 6 studs).
+
+| O quê | Onde |
+| --- | --- |
+| Altura máxima, limite salto/escalada, durações, grupo de colisão | `src/shared/MovementConfig.luau` (`Cover.VaultMaxHeight`, `MantleHeight`, `VaultDuration`, `MantleDuration`, `VaultCollisionGroup`, atributos `VaultStart`/`VaultHeight`) |
+| Plano da transposição (altura, espessura, topo livre, aterrissagem), duração | `src/client/CoverQuery.luau` (`planVault`, `vaultDuration`) |
+| Trajetória por pontos-chave, colisão desligada, dica, replicação | `src/client/Locomotion.luau` (`vaultKeys`, `samplePath`, `updateVault`, `startVault`, `hintText`) |
+| Pose do salto e da escalada | `src/client/Pose.luau` (`updateRig`, `getVaultReach`) |
+| Braços esticados ao topo | `src/client/WeaponPose.luau` (`REACH_UP`) |
+| Grupo de colisão, atributos de início e altura | `src/server/MovementReplication.luau` |
+| Muros de teste `VaultWall_Mid` (4,5) e `VaultWall_Tall` (6) | `src/server/DevCoverCourse.luau` |

@@ -6,6 +6,7 @@
 -- A física do personagem é do próprio cliente (network ownership padrão do Roblox).
 -- Aqui só validamos formato, frequência e o cooldown do rolamento.
 
+local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -82,6 +83,17 @@ local function onState(player: Player, payload: unknown)
 		character:SetAttribute(Attr.RollStart, workspace:GetServerTimeNow())
 	end
 
+	if pose == "Vault" then
+		local height = if typeof(data.vaultHeight) == "number" then data.vaultHeight :: number else 0
+		if height ~= height then
+			height = 0 -- NaN
+		end
+		character:SetAttribute(Attr.VaultHeight, math.clamp(height, 0, MovementConfig.Cover.VaultMaxHeight))
+		if character:GetAttribute(Attr.Pose) ~= "Vault" then
+			character:SetAttribute(Attr.VaultStart, workspace:GetServerTimeNow())
+		end
+	end
+
 	character:SetAttribute(Attr.Pose, pose)
 	character:SetAttribute(Attr.Low, low)
 	character:SetAttribute(Attr.Aim, aim)
@@ -89,6 +101,14 @@ local function onState(player: Player, payload: unknown)
 end
 
 function MovementReplication.start()
+	-- Corpo transpondo um obstáculo não colide com o cenário
+	local group = MovementConfig.VaultCollisionGroup
+	if not PhysicsService:IsCollisionGroupRegistered(group) then
+		PhysicsService:RegisterCollisionGroup(group)
+	end
+	PhysicsService:CollisionGroupSetCollidable(group, "Default", false)
+	PhysicsService:CollisionGroupSetCollidable(group, group, false)
+
 	local folder = Instance.new("Folder")
 	folder.Name = MovementConfig.RemotesFolder
 
