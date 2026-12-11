@@ -78,3 +78,18 @@ já equipados. Itens desequipados vão para a mochila. Menu na tecla **I** (Sele
 | Construtores de UI reutilizados por menu/HUD/miras | `src/client/Ui.luau` |
 | `Input.bind` (teclas extras por sistema) | `src/client/Input.luau` |
 | `CameraController.setCursorFree` (cursor livre com menu aberto) | `src/client/CameraController.luau` |
+
+## 5. Equipamentos visíveis no personagem
+
+- **PR:** [#4](https://github.com/thurzintrembala/TheUnion/pull/4) · branch `claude/project-thread-5chvts-visual-equipamentos`
+
+Cada peça equipada aparece no corpo: meia-máscara e faixa na cabeça, colete com placas e
+bolsos, mochila com faixa laranja, luvas, coldre na coxa direita, calças com joelheiras e
+botas. São Parts simples soldadas ao R15 (sem malhas ou texturas externas), sem colisão,
+sem massa e fora de raycasts, então tiros e coberturas acertam o corpo. Desequipar no
+menu tira a peça na hora.
+
+| O quê | Onde |
+| --- | --- |
+| Formato, cor e posição de cada peça por slot (`VISUALS`), `GearVisuals.apply` | `src/server/GearVisuals.luau` |
+| Inicialização | `src/server/init.server.luau` |
