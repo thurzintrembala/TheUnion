@@ -43,6 +43,8 @@ local rootHeight = 3
 local state: State = "Default"
 local aiming = false
 local sprinting = false
+local aimBlocked = false -- rolar dispensa a mira até o botão ser solto e apertado de novo
+local firing = false -- o combate avisa quando está atirando (cancela a corrida)
 
 -- Rolamento
 local rollStart = -math.huge
@@ -215,6 +217,7 @@ local function tryRoll()
 	end
 
 	cover = nil
+	aimBlocked = true
 	rollDir = dir
 	rollStart = now
 	rollStartServer = workspace:GetServerTimeNow()
@@ -302,11 +305,11 @@ end
 
 local function updateDefault(dt: number, h: Humanoid, r: BasePart)
 	local move = worldMove()
-	sprinting = Input.isDown("Sprint") and not aiming and move.Magnitude > 0.5
+	sprinting = Input.isDown("Sprint") and not aiming and not firing and move.Magnitude > 0.5
 	h.WalkSpeed = if aiming then MoveCfg.AimWalkSpeed elseif sprinting then MoveCfg.SprintSpeed else MoveCfg.WalkSpeed
 	h:Move(move, false)
 
-	if aiming then
+	if aiming or firing then
 		local forward = CameraController.getFlatBasis()
 		face(forward, dt, MoveCfg.TurnSpeed * 2)
 	elseif move.Magnitude > 0.1 then
@@ -595,7 +598,10 @@ local function step(dt: number)
 		return
 	end
 
-	aiming = Input.isDown("Aim") and (state == "Default" or state == "Cover")
+	if aimBlocked and not Input.isDown("Aim") then
+		aimBlocked = false
+	end
+	aiming = Input.isDown("Aim") and not aimBlocked and (state == "Default" or state == "Cover")
 	sprinting = false
 
 	if state == "Default" then
@@ -640,6 +646,34 @@ end
 ---------------------------------------------------------------------------
 -- Ciclo de vida
 ---------------------------------------------------------------------------
+
+-- Consultas usadas pelo combate.
+function Locomotion.getState(): string
+	return state
+end
+
+function Locomotion.isAiming(): boolean
+	return aiming
+end
+
+function Locomotion.isSprinting(): boolean
+	return sprinting
+end
+
+function Locomotion.isInLowCover(): boolean
+	local spot = cover
+	return state == "Cover" and spot ~= nil and spot.low
+end
+
+-- Se está se movendo (para a dispersão da arma).
+function Locomotion.isMoving(): boolean
+	local r = root
+	return r ~= nil and CoverQuery.flat(r.AssemblyLinearVelocity).Magnitude > 2
+end
+
+function Locomotion.setFiring(value: boolean)
+	firing = value
+end
 
 local function onCharacter(newCharacter: Model)
 	local h = newCharacter:WaitForChild("Humanoid") :: Humanoid

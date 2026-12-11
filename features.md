@@ -111,3 +111,39 @@ O menu de inventário mostra o que cada peça soma e o total em "Atributos".
 | Escudo/vida de qualquer modelo: `apply` (escudo antes da vida), `setMax`, `restore` | `src/server/Damageable.luau` |
 | Soma por jogador, atributos `TU_Stat_*`, vida/escudo máximos no personagem | `src/server/PlayerStats.luau` |
 | Stats no menu (por item e total) | `src/client/StatsPanel.luau` |
+
+## 7. Armas e combate: fuzil, escopeta e pistola
+
+- **PR:** [#6](https://github.com/thurzintrembala/TheUnion/pull/6) · branch `claude/project-thread-5chvts-combate`
+
+Três armas: fuzil de assalto (automático, 30 balas), escopeta (9 projéteis por disparo,
+7 cartuchos) e pistola (semiautomática, reserva infinita). Personagens são "esponjas de
+bala": o dano é alto e o escudo dos alvos também. Mirar dá um zoom leve (FOV por arma),
+diminui a dispersão e a velocidade. Rolar dispensa a mira até o botão ser apertado de
+novo. Atirar da cobertura sem mirar é atirar às cegas, com dispersão bem maior; atirar
+interrompe a corrida e vira o personagem para a mira. O coice sobe a câmera e ela volta
+sozinha quando o jogador para de atirar. A arma na mão aparece na mão direita; as outras
+ficam nas costas e no coldre.
+
+Limitação conhecida: a pose dos braços é procedural e aproximada. A arma aponta para onde
+a câmera olha, mas a mão esquerda ainda não chega ao guarda-mão (fica perto da mão direita).
+Ajustes em `WeaponPose.luau` (`RIGHT_YAW`, `WRIST_YAW`, `LEFT_YAW`, `LEFT_ELBOW`).
+
+O cliente faz o raycast (câmera -> ponto mirado -> arma -> alvo, então coberturas no meio
+bloqueiam) e o servidor valida arma, cadência, pente, origem, distância e linha de visão,
+calcula o dano (queda por distância, cabeça, crítico e stats) e aplica com `Damageable`.
+Só bonecos/NPCs recebem dano por enquanto (sem PvP).
+
+| O quê | Onde |
+| --- | --- |
+| Números de cada arma (dano, rpm, pente, recarga, dispersão, alcance, queda, coice, zoom) | `src/shared/WeaponConfig.luau` |
+| Teclas, remotes, atributos, tolerâncias da validação | `src/shared/CombatConfig.luau` |
+| Arma ativa, munição, recarga, validação dos acertos e cálculo do dano | `src/server/Combat.luau` |
+| Modelos das armas em Parts, arma na mão / nas costas / no coldre | `src/server/WeaponVisuals.luau` |
+| Disparo, dispersão, recarga, troca, coice, eventos `onShot`/`onHitConfirm` | `src/client/CombatClient.luau` |
+| Traçantes, clarão do cano e impacto | `src/client/WeaponEffects.luau` |
+| Braços segurando a arma (baixa / mirando, acompanha a câmera; Motor6D ou AnimationConstraint) | `src/client/WeaponPose.luau` |
+| Rolar dispensa a mira; atirar cancela a corrida; consultas de estado | `src/client/Locomotion.luau` (`aimBlocked`, `firing`, `Locomotion.get*`) |
+| Zoom da mira por arma, coice que volta sozinho, inclinação da câmera | `src/client/CameraController.luau` (`setAimFieldOfView`, `addRecoil`, `getPitch`) |
+| Câmera de mira um pouco mais afastada (a cabeça não tapa a mira) | `src/shared/MovementConfig.luau` (`AimShoulderOffset`, `AimDistance`) |
+| Controles | `README.md` |

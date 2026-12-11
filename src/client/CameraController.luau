@@ -31,6 +31,13 @@ local fov = Cfg.FieldOfView
 local collisionDistance = Cfg.Distance
 local mode: Mode = { aiming = false, sprinting = false, inCover = false, lowCover = false }
 local cursorFree = false -- um menu aberto pediu o cursor livre
+local aimFieldOfView = Cfg.AimFieldOfView -- a arma na mão pode mudar o zoom da mira
+-- Coice: deslocamento separado da mira do jogador, que volta sozinho a zero.
+local recoilPitch = 0
+local recoilYaw = 0
+local RECOIL_RETURN = 7 -- quão rápido o coice volta (por segundo)
+local RECOIL_HOLD = 0.12 -- só começa a voltar depois deste tempo sem disparar
+local lastRecoil = -math.huge
 
 local function alpha(dt: number, speed: number?): number
 	return 1 - math.exp(-(speed or Cfg.Smoothing) * dt)
@@ -57,6 +64,23 @@ end
 -- Libera o cursor e congela a rotação da câmera (menus abertos).
 function CameraController.setCursorFree(free: boolean)
 	cursorFree = free
+end
+
+-- Zoom da mira da arma atual (nil volta ao padrão da câmera).
+function CameraController.setAimFieldOfView(value: number?)
+	aimFieldOfView = value or Cfg.AimFieldOfView
+end
+
+function CameraController.getPitch(): number
+	return math.clamp(pitch + recoilPitch, Cfg.MinPitch, Cfg.MaxPitch)
+end
+
+-- Coice: sobe a câmera (radianos) e desvia para o lado. O deslocamento volta sozinho
+-- quando o jogador para de atirar; o movimento do mouse continua livre por cima.
+function CameraController.addRecoil(up: number, side: number)
+	recoilPitch = math.min(recoilPitch + up, math.rad(6))
+	recoilYaw += side
+	lastRecoil = os.clock()
 end
 
 function CameraController.getShoulder(): number
@@ -124,7 +148,7 @@ function CameraController.update(dt: number, root: BasePart?)
 		then Cfg.PivotHeightLowCover
 		else Cfg.PivotHeight
 	local targetFov = if mode.aiming
-		then Cfg.AimFieldOfView
+		then aimFieldOfView
 		elseif mode.sprinting then Cfg.SprintFieldOfView
 		else Cfg.FieldOfView
 
@@ -135,7 +159,11 @@ function CameraController.update(dt: number, root: BasePart?)
 	fov += (targetFov - fov) * a
 	camera.FieldOfView = fov
 
-	local rotation = CFrame.Angles(0, yaw, 0) * CFrame.Angles(pitch, 0, 0)
+	local recoilReturn = if os.clock() - lastRecoil > RECOIL_HOLD then math.exp(-RECOIL_RETURN * dt) else 1
+	recoilPitch *= recoilReturn
+	recoilYaw *= recoilReturn
+	local viewPitch = math.clamp(pitch + recoilPitch, Cfg.MinPitch, Cfg.MaxPitch)
+	local rotation = CFrame.Angles(0, yaw + recoilYaw, 0) * CFrame.Angles(viewPitch, 0, 0)
 	local pivot = root.Position + Vector3.new(0, pivotHeight, 0)
 	local params = collisionParams()
 

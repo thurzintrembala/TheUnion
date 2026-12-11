@@ -1,0 +1,490 @@
+--!strict
+-- Combate do jogador local: arma ativa, troca (1/2/3, Y no gamepad), disparo, recarga (R),
+-- dispersão (mira, atirar às cegas da cobertura, movimento, "bloom" por disparo), coice
+-- e efeitos. O cliente prevê tudo para resposta imediata; o servidor (Combat.luau) valida
+-- e aplica o dano.
+--
+-- Mirar (botão direito) dá leve zoom (FOV por arma), reduz a dispersão e a velocidade
+-- (Locomotion). Rolar dispensa a mira (Locomotion.aimBlocked).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
+local StatsConfig = require(Shared:WaitForChild("StatsConfig"))
+local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
+local CameraController = require(script.Parent:WaitForChild("CameraController"))
+local Input = require(script.Parent:WaitForChild("Input"))
+local InventoryMenu = require(script.Parent:WaitForChild("InventoryMenu"))
+local InventoryState = require(script.Parent:WaitForChild("InventoryState"))
+local Locomotion = require(script.Parent:WaitForChild("Locomotion"))
+local WeaponEffects = require(script.Parent:WaitForChild("WeaponEffects"))
+local WeaponPose = require(script.Parent:WaitForChild("WeaponPose"))
+
+type Weapon = WeaponConfig.Weapon
+
+export type ShotHit = {
+	position: Vector3,
+	normal: Vector3?,
+	part: BasePart?,
+	onTarget: boolean, -- acertou um alvo que recebe dano
+}
+
+export type HitReport = {
+	position: Vector3,
+	amount: number,
+	crit: boolean,
+	headshot: boolean,
+	shieldDamage: number,
+	healthDamage: number,
+	shieldBroken: boolean,
+	killed: boolean,
+	target: Model?,
+}
+
+type Ammo = { mag: number, reserve: number }
+
+local CombatClient = {}
+
+local WEAPON_SLOTS = { "Primary1", "Primary2", "Secondary" }
+
+local player = Players.LocalPlayer
+local remotes: { [string]: RemoteEvent } = {}
+
+local activeSlot: string? = nil
+local ammo: { [string]: Ammo } = {}
+local lastShot = -math.huge
+local readyAt = 0
+local reloadUntil: number? = nil
+local reloadStarted = 0
+local bloom = 0
+local pendingShot: number? = nil -- semiautomática: clique guardado por um instante
+
+local shotListeners: { (Weapon, { ShotHit }) -> () } = {}
+local confirmListeners: { ({ HitReport }) -> () } = {}
+
+---------------------------------------------------------------------------
+-- Consultas
+---------------------------------------------------------------------------
+
+local function weaponIn(slot: string?): Weapon?
+	if not slot then
+		return nil
+	end
+	local item = InventoryState.getEquipped(slot)
+	return if item and item.kind == "Weapon" then WeaponConfig.get(item.weaponClass) else nil
+end
+
+function CombatClient.getActiveSlot(): string?
+	return activeSlot
+end
+
+function CombatClient.getWeapon(): Weapon?
+	return weaponIn(activeSlot)
+end
+
+function CombatClient.getWeaponIn(slot: string): Weapon?
+	return weaponIn(slot)
+end
+
+-- Munição de um slot: pente, reserva (math.huge = infinita).
+function CombatClient.getAmmo(slot: string): (number, number)
+	local entry = ammo[slot]
+	if not entry then
+		return 0, 0
+	end
+	return entry.mag, entry.reserve
+end
+
+-- Progresso da recarga (0 a 1) ou nil se não está recarregando.
+function CombatClient.getReloadProgress(): number?
+	local untilTime = reloadUntil
+	if not untilTime then
+		return nil
+	end
+	local total = untilTime - reloadStarted
+	return math.clamp((os.clock() - reloadStarted) / math.max(total, 0.01), 0, 1)
+end
+
+-- Dispersão atual em graus (meia-abertura do cone).
+function CombatClient.getSpread(): number
+	local weapon = CombatClient.getWeapon()
+	if not weapon then
+		return 0
+	end
+	local aiming = Locomotion.isAiming()
+	local spread = if aiming then weapon.spreadAim else weapon.spreadHip
+	if Locomotion.getState() == "Cover" and not aiming then
+		spread *= weapon.blindFireMultiplier
+	end
+	if Locomotion.isMoving() then
+		spread *= weapon.moveMultiplier
+	end
+	return spread + bloom * (if aiming then 0.6 else 1)
+end
+
+-- Quando o jogador atira (local, antes da confirmação do servidor).
+function CombatClient.onShot(callback: (Weapon, { ShotHit }) -> ())
+	table.insert(shotListeners, callback)
+end
+
+-- Quando o servidor confirma o dano causado.
+function CombatClient.onHitConfirm(callback: ({ HitReport }) -> ())
+	table.insert(confirmListeners, callback)
+end
+
+---------------------------------------------------------------------------
+-- Ações
+---------------------------------------------------------------------------
+
+local function cancelReload()
+	reloadUntil = nil
+end
+
+local function applyAimZoom()
+	local weapon = CombatClient.getWeapon()
+	CameraController.setAimFieldOfView(if weapon then weapon.aimFieldOfView else nil)
+end
+
+function CombatClient.switchTo(slot: string)
+	if slot == activeSlot then
+		return
+	end
+	local weapon = weaponIn(slot)
+	if not weapon or not ammo[slot] then
+		return
+	end
+	activeSlot = slot
+	cancelReload()
+	bloom = 0
+	readyAt = os.clock() + weapon.swapTime
+	pendingShot = nil
+	applyAimZoom()
+	remotes.Switch:FireServer(slot)
+end
+
+local function nextWeapon()
+	local start = table.find(WEAPON_SLOTS, activeSlot or "") or 0
+	for offset = 1, #WEAPON_SLOTS do
+		local slot = WEAPON_SLOTS[(start + offset - 1) % #WEAPON_SLOTS + 1]
+		if slot ~= activeSlot and weaponIn(slot) and ammo[slot] then
+			CombatClient.switchTo(slot)
+			return
+		end
+	end
+end
+
+function CombatClient.reload()
+	local slot = activeSlot
+	local weapon = weaponIn(slot)
+	if not slot or not weapon or reloadUntil then
+		return
+	end
+	local entry = ammo[slot]
+	if not entry or entry.mag >= weapon.magSize or entry.reserve <= 0 then
+		return
+	end
+	local now = os.clock()
+	if now < readyAt then
+		return
+	end
+	reloadStarted = now
+	reloadUntil = now + weapon.reloadTime
+	remotes.Reload:FireServer(slot)
+end
+
+local function finishReload()
+	local slot = activeSlot
+	local weapon = weaponIn(slot)
+	reloadUntil = nil
+	if not slot or not weapon then
+		return
+	end
+	local entry = ammo[slot]
+	if not entry then
+		return
+	end
+	local taken = math.min(weapon.magSize - entry.mag, entry.reserve)
+	entry.mag += taken
+	entry.reserve -= taken
+end
+
+local function rayParams(character: Model): RaycastParams
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+	params.RespectCanCollide = false
+	return params
+end
+
+local function isDamageable(part: Instance?): boolean
+	local current = part
+	while current and current ~= workspace do
+		if current:IsA("Model") and current:FindFirstChildOfClass("Humanoid") then
+			return current:GetAttribute(StatsConfig.MaxShieldAttribute) ~= nil
+				and Players:GetPlayerFromCharacter(current) == nil
+		end
+		current = current.Parent
+	end
+	return false
+end
+
+-- Direção aleatória dentro de um cone (distribuição uniforme no disco).
+local function spreadDirection(forward: Vector3, halfAngle: number): Vector3
+	if halfAngle <= 0 then
+		return forward
+	end
+	local radius = halfAngle * math.sqrt(math.random())
+	local theta = math.random() * 2 * math.pi
+	local frame = CFrame.lookAt(Vector3.zero, forward)
+	return (frame * CFrame.Angles(0, 0, theta) * CFrame.Angles(radius, 0, 0)).LookVector
+end
+
+local function muzzlePosition(character: Model, fallback: Vector3): Vector3
+	local weapons = character:FindFirstChild("TU_Weapons")
+	local model = if weapons and activeSlot then weapons:FindFirstChild(activeSlot) else nil
+	local handle = if model then model:FindFirstChild("Handle") else nil
+	local muzzle = if handle then handle:FindFirstChild("Muzzle") else nil
+	if muzzle and muzzle:IsA("Attachment") then
+		return muzzle.WorldPosition
+	end
+	return fallback
+end
+
+local function fire(weapon: Weapon, character: Model, root: BasePart)
+	local camera = workspace.CurrentCamera
+	local slot = activeSlot
+	if not camera or not slot then
+		return
+	end
+	local entry = ammo[slot]
+	entry.mag -= 1
+	lastShot = os.clock()
+
+	local origin = root.Position + Vector3.new(0, CombatConfig.MuzzleHeight, 0)
+	local params = rayParams(character)
+	local spread = math.rad(CombatClient.getSpread())
+	local cameraCFrame = camera.CFrame
+	local hits: { ShotHit } = {}
+
+	for _ = 1, weapon.pellets do
+		local direction = spreadDirection(cameraCFrame.LookVector, spread)
+		-- 1) Raio da câmera: descobre o ponto mirado. Começa na altura do personagem para
+		--    não acertar nada entre a câmera e ele.
+		local skip = math.max((origin - cameraCFrame.Position):Dot(direction), 0)
+		local cameraStart = cameraCFrame.Position + direction * skip
+		local aimHit = workspace:Raycast(cameraStart, direction * weapon.range, params)
+		local aimPoint = if aimHit then aimHit.Position else cameraStart + direction * weapon.range
+
+		-- 2) Raio da arma até o ponto mirado: coberturas no caminho bloqueiam.
+		local toAim = aimPoint - origin
+		local shotDirection = if toAim.Magnitude > 0.01 then toAim.Unit else direction
+		local hit = workspace:Raycast(origin, shotDirection * weapon.range, params)
+		local position = if hit then hit.Position else origin + shotDirection * weapon.range
+		local part = if hit and hit.Instance:IsA("BasePart") then hit.Instance else nil
+		table.insert(hits, {
+			position = position,
+			normal = if hit then hit.Normal else nil,
+			part = part,
+			onTarget = isDamageable(part),
+		})
+	end
+
+	local payload = {}
+	for _, hit in hits do
+		table.insert(payload, { position = hit.position, part = hit.part })
+	end
+	remotes.Fire:FireServer({ slot = slot, origin = origin, hits = payload })
+
+	bloom = math.min(bloom + weapon.bloomPerShot, weapon.bloomMax)
+	local recoilScale = if Locomotion.isAiming() then 0.6 else 1
+	CameraController.addRecoil(
+		math.rad(weapon.recoil) * recoilScale,
+		math.rad((math.random() - 0.5) * weapon.recoil * 0.4) * recoilScale
+	)
+
+	local muzzle = muzzlePosition(character, origin)
+	WeaponEffects.muzzleFlash(muzzle, cameraCFrame.LookVector)
+	for _, hit in hits do
+		WeaponEffects.tracer(muzzle, hit.position)
+		if hit.part then
+			WeaponEffects.impact(hit.position, hit.normal, hit.onTarget)
+		end
+	end
+
+	for _, callback in shotListeners do
+		task.spawn(callback, weapon, hits)
+	end
+end
+
+---------------------------------------------------------------------------
+-- Sincronização com o servidor
+---------------------------------------------------------------------------
+
+local function loadAmmo()
+	ammo = {}
+	for _, slot in WEAPON_SLOTS do
+		local mag = player:GetAttribute("TU_Mag_" .. slot)
+		local reserve = player:GetAttribute("TU_Reserve_" .. slot)
+		if typeof(mag) == "number" and typeof(reserve) == "number" then
+			ammo[slot] = { mag = mag, reserve = if reserve < 0 then math.huge else reserve }
+		end
+	end
+	cancelReload()
+end
+
+local function readActiveFromCharacter()
+	local character = player.Character
+	if not character then
+		return
+	end
+	local slot = character:GetAttribute(CombatConfig.ActiveSlotAttribute)
+	if typeof(slot) == "string" then
+		activeSlot = slot
+	else
+		activeSlot = nil
+	end
+	applyAimZoom()
+end
+
+local function onCharacter(character: Model)
+	activeSlot = nil
+	cancelReload()
+	bloom = 0
+	character:GetAttributeChangedSignal(CombatConfig.ActiveSlotAttribute):Connect(function()
+		local slot = character:GetAttribute(CombatConfig.ActiveSlotAttribute)
+		-- O servidor manda a arma ativa quando nasce ou quando o inventário muda;
+		-- trocas pedidas por nós já foram aplicadas localmente.
+		if slot ~= activeSlot then
+			readActiveFromCharacter()
+		end
+	end)
+	readActiveFromCharacter()
+end
+
+---------------------------------------------------------------------------
+-- Atualização
+---------------------------------------------------------------------------
+
+local function step(dt: number)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local weapon = CombatClient.getWeapon()
+	local now = os.clock()
+
+	if weapon then
+		bloom = math.max(bloom - weapon.bloomRecovery * dt, 0)
+	end
+	local untilTime = reloadUntil
+	if untilTime and now >= untilTime then
+		finishReload()
+	end
+
+	local triggerDown = Input.isDown("Fire") and not InventoryMenu.isOpen()
+	local pending = pendingShot
+	if pending and now - pending > 0.25 then
+		pendingShot = nil
+	end
+
+	local state = Locomotion.getState()
+	local canAct = character ~= nil
+		and humanoid ~= nil
+		and root ~= nil
+		and humanoid.Health > 0
+		and weapon ~= nil
+		and (state == "Default" or state == "Cover")
+		and not InventoryMenu.isOpen()
+
+	if canAct and weapon and character and root then
+		local slot = activeSlot :: string
+		local entry = ammo[slot]
+		local wantsShot = if weapon.automatic then triggerDown else pendingShot ~= nil
+		if wantsShot and entry then
+			if entry.mag <= 0 then
+				pendingShot = nil
+				CombatClient.reload()
+			elseif not reloadUntil and now >= readyAt and now - lastShot >= 60 / weapon.rpm then
+				pendingShot = nil
+				fire(weapon, character, root)
+				if entry.mag <= 0 then
+					-- Recarrega sozinho ao esvaziar o pente
+					task.delay(0.15, CombatClient.reload)
+				end
+			end
+		end
+	end
+
+	Locomotion.setFiring(canAct and (triggerDown or now - lastShot < 0.5))
+	WeaponPose.setLocalRaised(canAct and (Locomotion.isAiming() or triggerDown or now - lastShot < 0.6))
+end
+
+function CombatClient.start()
+	local folder = ReplicatedStorage:WaitForChild(CombatConfig.RemotesFolder)
+	for key, name in CombatConfig.Remotes do
+		remotes[key] = folder:WaitForChild(name) :: RemoteEvent
+	end
+
+	for action, inputs in CombatConfig.Keys do
+		Input.bind(action, inputs)
+	end
+	Input.onPressed("Fire", function()
+		if not InventoryMenu.isOpen() then
+			pendingShot = os.clock()
+		end
+	end)
+	Input.onPressed("Reload", CombatClient.reload)
+	Input.onPressed("Weapon1", function()
+		CombatClient.switchTo("Primary1")
+	end)
+	Input.onPressed("Weapon2", function()
+		CombatClient.switchTo("Primary2")
+	end)
+	Input.onPressed("Weapon3", function()
+		CombatClient.switchTo("Secondary")
+	end)
+	Input.onPressed("NextWeapon", nextWeapon)
+
+	player:GetAttributeChangedSignal(CombatConfig.AmmoVersionAttribute):Connect(loadAmmo)
+	loadAmmo()
+	InventoryState.onChanged(applyAimZoom)
+
+	if player.Character then
+		task.spawn(onCharacter, player.Character)
+	end
+	player.CharacterAdded:Connect(onCharacter)
+
+	remotes.HitConfirm.OnClientEvent:Connect(function(reports: { HitReport })
+		for _, callback in confirmListeners do
+			task.spawn(callback, reports)
+		end
+	end)
+
+	remotes.ShotFx.OnClientEvent:Connect(function(shooter: Model?, origin: Vector3, ends: { Vector3 })
+		if typeof(origin) ~= "Vector3" or typeof(ends) ~= "table" then
+			return
+		end
+		local from = origin
+		if shooter then
+			local weapons = shooter:FindFirstChild("TU_Weapons")
+			local slot = shooter:GetAttribute(CombatConfig.ActiveSlotAttribute)
+			local model = if weapons and typeof(slot) == "string" then weapons:FindFirstChild(slot) else nil
+			local muzzle = if model then model:FindFirstChild("Muzzle", true) else nil
+			if muzzle and muzzle:IsA("Attachment") then
+				from = muzzle.WorldPosition
+			end
+		end
+		for _, position in ends do
+			if typeof(position) == "Vector3" then
+				WeaponEffects.tracer(from, position)
+			end
+		end
+	end)
+
+	-- Depois da câmera e do movimento (Locomotion usa Camera + 1)
+	RunService:BindToRenderStep("TheUnionCombat", Enum.RenderPriority.Camera.Value + 2, step)
+end
+
+return CombatClient

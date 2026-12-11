@@ -1,0 +1,351 @@
+--!strict
+-- Combate no servidor: arma ativa, munição, recarga e validação dos acertos.
+--
+-- O cliente faz o raycast (resposta imediata) e manda o que acertou. O servidor confere
+-- arma ativa, cadência, munição, distância, origem e linha de visão, calcula o dano
+-- (queda por distância, cabeça, crítico, stats do jogador) e aplica com Damageable.
+-- Só modelos com escudo configurado (atributo TU_MaxShield) e que não são jogadores
+-- recebem dano por enquanto (sem fogo amigo / PvP).
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
+local StatsConfig = require(Shared:WaitForChild("StatsConfig"))
+local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
+local Damageable = require(script.Parent:WaitForChild("Damageable"))
+local Inventory = require(script.Parent:WaitForChild("Inventory"))
+local PlayerStats = require(script.Parent:WaitForChild("PlayerStats"))
+
+type Weapon = WeaponConfig.Weapon
+
+type Ammo = { mag: number, reserve: number, itemId: string }
+
+type CombatState = {
+	active: string?,
+	ammo: { [string]: Ammo },
+	lastShot: number,
+	readyAt: number, -- não atira antes disso (recarga, troca de arma)
+}
+
+export type HitReport = {
+	position: Vector3,
+	amount: number,
+	crit: boolean,
+	headshot: boolean,
+	shieldDamage: number,
+	healthDamage: number,
+	shieldBroken: boolean,
+	killed: boolean,
+	target: Model,
+}
+
+local Combat = {}
+
+local WEAPON_SLOTS = { "Primary1", "Primary2", "Secondary" }
+
+local states: { [Player]: CombatState } = {}
+local remotes: { [string]: RemoteEvent } = {}
+local hitListeners: { (Player, HitReport) -> () } = {}
+
+local function weaponIn(player: Player, slot: string): Weapon?
+	local item = Inventory.getEquipped(player, slot)
+	return if item and item.kind == "Weapon" then WeaponConfig.get(item.weaponClass) else nil
+end
+
+local function publishAmmo(player: Player, state: CombatState)
+	for _, slot in WEAPON_SLOTS do
+		local ammo = state.ammo[slot]
+		player:SetAttribute("TU_Mag_" .. slot, if ammo then ammo.mag else nil)
+		player:SetAttribute(
+			"TU_Reserve_" .. slot,
+			if ammo then (if ammo.reserve == math.huge then -1 else ammo.reserve) else nil
+		)
+	end
+	local version = player:GetAttribute(CombatConfig.AmmoVersionAttribute)
+	player:SetAttribute(CombatConfig.AmmoVersionAttribute, (if typeof(version) == "number" then version else 0) + 1)
+end
+
+local function setActive(player: Player, state: CombatState, slot: string?)
+	state.active = slot
+	local character = player.Character
+	if character then
+		local weapon = if slot then weaponIn(player, slot) else nil
+		character:SetAttribute(CombatConfig.ActiveSlotAttribute, slot)
+		character:SetAttribute(CombatConfig.ActiveClassAttribute, if weapon then weapon.class else nil)
+	end
+end
+
+-- Confere armas equipadas x munição. Arma nova (ou trocada) começa cheia.
+local function reconcile(player: Player, resetAll: boolean)
+	local state = states[player]
+	if not state then
+		return
+	end
+	local changed = resetAll
+	for _, slot in WEAPON_SLOTS do
+		local item = Inventory.getEquipped(player, slot)
+		local weapon = if item and item.kind == "Weapon" then WeaponConfig.get(item.weaponClass) else nil
+		local ammo = state.ammo[slot]
+		if not item or not weapon then
+			if ammo then
+				state.ammo[slot] = nil
+				changed = true
+			end
+		elseif resetAll or not ammo or ammo.itemId ~= item.id then
+			state.ammo[slot] = { mag = weapon.magSize, reserve = weapon.reserve, itemId = item.id }
+			changed = true
+		end
+	end
+	local active = state.active
+	if not active or not state.ammo[active] then
+		active = nil
+		for _, slot in WEAPON_SLOTS do
+			if state.ammo[slot] then
+				active = slot
+				break
+			end
+		end
+	end
+	setActive(player, state, active)
+	if changed then
+		publishAmmo(player, state)
+	end
+end
+
+local function findDamageable(part: Instance): Model?
+	local current: Instance? = part
+	while current and current ~= workspace do
+		if current:IsA("Model") and current:FindFirstChildOfClass("Humanoid") then
+			return current
+		end
+		current = current.Parent
+	end
+	return nil
+end
+
+local function lineOfSightClear(origin: Vector3, target: Vector3, ignore: { Instance }): boolean
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = ignore
+	params.RespectCanCollide = true
+	local offset = target - origin
+	local hit = workspace:Raycast(origin, offset, params)
+	-- Folga no fim do trajeto (o ponto fica na superfície da parte atingida)
+	return hit == nil or hit.Distance >= offset.Magnitude - 1.5
+end
+
+local function onFire(player: Player, payload: unknown)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	local state = states[player]
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not state or not character or not root or not Damageable.isAlive(character) then
+		return
+	end
+	local data = payload :: { [string]: unknown }
+
+	local slot = state.active
+	if data.slot ~= slot or not slot then
+		return
+	end
+	local weapon = weaponIn(player, slot)
+	local ammo = state.ammo[slot]
+	if not weapon or not ammo then
+		return
+	end
+
+	local now = os.clock()
+	if now < state.readyAt - 0.25 then
+		return
+	end
+	if now - state.lastShot < (60 / weapon.rpm) * CombatConfig.RateSlack then
+		return
+	end
+	if ammo.mag <= 0 then
+		return
+	end
+
+	local origin = data.origin
+	if typeof(origin) ~= "Vector3" or (origin - root.Position).Magnitude > CombatConfig.OriginTolerance then
+		return
+	end
+
+	state.lastShot = now
+	ammo.mag -= 1
+
+	local hits = data.hits
+	local ends: { Vector3 } = {}
+	local reports: { HitReport } = {}
+	if typeof(hits) == "table" then
+		local stats = PlayerStats.get(player)
+		local count = 0
+		for _, entry in hits :: { unknown } do
+			count += 1
+			if count > weapon.pellets then
+				break
+			end
+			if typeof(entry) ~= "table" then
+				continue
+			end
+			local hit = entry :: { [string]: unknown }
+			local position = hit.position
+			if typeof(position) ~= "Vector3" then
+				continue
+			end
+			local distance = (position - origin).Magnitude
+			if distance > weapon.range + 5 then
+				continue
+			end
+			table.insert(ends, position)
+
+			local part = hit.part
+			if typeof(part) ~= "Instance" or not (part :: Instance):IsA("BasePart") then
+				continue
+			end
+			local basePart = part :: BasePart
+			local target = findDamageable(basePart)
+			if not target or target == character or Players:GetPlayerFromCharacter(target) then
+				continue
+			end
+			if target:GetAttribute(StatsConfig.MaxShieldAttribute) == nil or not Damageable.isAlive(target) then
+				continue
+			end
+			if (basePart.Position - position).Magnitude > basePart.Size.Magnitude / 2 + CombatConfig.HitTolerance then
+				continue
+			end
+			if not lineOfSightClear(origin, position, { character, target }) then
+				continue
+			end
+
+			local headshot = basePart.Name == "Head"
+			local crit = math.random() < (stats.CritChance or 0)
+			local amount = weapon.damage
+				* WeaponConfig.falloff(weapon, distance)
+				* (1 + (stats.WeaponDamage or 0))
+			if headshot then
+				amount *= weapon.headshotMultiplier + (stats.HeadshotDamage or 0)
+			end
+			if crit then
+				amount *= 1 + (stats.CritDamage or 0)
+			end
+			amount = math.floor(amount + 0.5)
+
+			local result = Damageable.apply(target, amount)
+			local report: HitReport = {
+				position = position,
+				amount = amount,
+				crit = crit,
+				headshot = headshot,
+				shieldDamage = result.shieldDamage,
+				healthDamage = result.healthDamage,
+				shieldBroken = result.shieldBroken,
+				killed = result.killed,
+				target = target,
+			}
+			table.insert(reports, report)
+			for _, callback in hitListeners do
+				task.spawn(callback, player, report)
+			end
+		end
+	end
+
+	if #reports > 0 then
+		remotes.HitConfirm:FireClient(player, reports)
+	end
+	-- Traçantes para os outros jogadores
+	for _, other in Players:GetPlayers() do
+		if other ~= player then
+			remotes.ShotFx:FireClient(other, character, origin, ends)
+		end
+	end
+end
+
+local function onReload(player: Player, value: unknown)
+	local state = states[player]
+	if not state or typeof(value) ~= "string" or value ~= state.active then
+		return
+	end
+	local slot = value :: string
+	local weapon = weaponIn(player, slot)
+	local ammo = state.ammo[slot]
+	if not weapon or not ammo or ammo.mag >= weapon.magSize or ammo.reserve <= 0 then
+		return
+	end
+	local now = os.clock()
+	if now < state.readyAt then
+		return
+	end
+	local needed = weapon.magSize - ammo.mag
+	local taken = math.min(needed, ammo.reserve)
+	ammo.reserve -= taken
+	ammo.mag += taken
+	state.readyAt = now + weapon.reloadTime * 0.8
+end
+
+local function onSwitch(player: Player, value: unknown)
+	local state = states[player]
+	if not state or typeof(value) ~= "string" then
+		return
+	end
+	local slot = value :: string
+	if not state.ammo[slot] or slot == state.active then
+		return
+	end
+	local weapon = weaponIn(player, slot)
+	if not weapon then
+		return
+	end
+	setActive(player, state, slot)
+	state.readyAt = os.clock() + weapon.swapTime * 0.6
+end
+
+-- Chamado a cada acerto validado (o campo de tiro usa para medir TTK).
+function Combat.onHit(callback: (Player, HitReport) -> ())
+	table.insert(hitListeners, callback)
+end
+
+function Combat.start()
+	local folder = Instance.new("Folder")
+	folder.Name = CombatConfig.RemotesFolder
+	for key, name in CombatConfig.Remotes do
+		local remote = Instance.new("RemoteEvent")
+		remote.Name = name
+		remote.Parent = folder
+		remotes[key] = remote
+	end
+	folder.Parent = ReplicatedStorage
+
+	remotes.Fire.OnServerEvent:Connect(onFire)
+	remotes.Reload.OnServerEvent:Connect(onReload)
+	remotes.Switch.OnServerEvent:Connect(onSwitch)
+
+	Inventory.onChanged(function(player)
+		reconcile(player, false)
+	end)
+
+	local function watch(player: Player)
+		states[player] = { active = nil, ammo = {}, lastShot = 0, readyAt = 0 }
+		player.CharacterAdded:Connect(function()
+			local state = states[player]
+			if state then
+				state.active = nil
+				state.readyAt = 0
+			end
+			reconcile(player, true)
+		end)
+		reconcile(player, true)
+	end
+	Players.PlayerAdded:Connect(watch)
+	for _, player in Players:GetPlayers() do
+		watch(player)
+	end
+	Players.PlayerRemoving:Connect(function(player)
+		states[player] = nil
+	end)
+end
+
+return Combat

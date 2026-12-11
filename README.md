@@ -52,3 +52,18 @@ no place e some sozinho quando o mapa tiver coberturas marcadas. Desligue em
 
 Velocidades, distâncias da câmera, tempos e poses ficam em
 `src/shared/MovementConfig.luau`.
+
+## Combate e inventário
+
+| Ação | Teclado e mouse | Gamepad |
+| --- | --- | --- |
+| Atirar | Botão esquerdo | R2 |
+| Mirar (zoom leve, mais precisão, anda mais devagar) | Botão direito | L2 |
+| Recarregar | R | X |
+| Fuzil / escopeta / pistola | 1 / 2 / 3 | Y (próxima arma) |
+| Inventário | I | Select |
+
+- Rolar dispensa a mira: solte e aperte o botão de mirar de novo.
+- Na cobertura, atirar sem mirar é atirar às cegas: a dispersão abre bastante.
+- Valores das armas (dano, cadência, pente, dispersão, queda por distância) ficam em
+  `src/shared/WeaponConfig.luau`; atributos das peças em `src/shared/Items.luau`.
