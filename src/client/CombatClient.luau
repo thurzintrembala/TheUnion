@@ -59,6 +59,7 @@ local lastShot = -math.huge
 local readyAt = 0
 local reloadUntil: number? = nil
 local reloadStarted = 0
+local nextShellAt: number? = nil -- recarga cartucho a cartucho: quando entra o próximo
 local bloom = 0
 local pendingShot: number? = nil -- semiautomática: clique guardado por um instante
 
@@ -141,6 +142,7 @@ end
 
 local function cancelReload()
 	reloadUntil = nil
+	nextShellAt = nil
 end
 
 local function applyAimZoom()
@@ -191,8 +193,34 @@ function CombatClient.reload()
 		return
 	end
 	reloadStarted = now
+	if weapon.shellReload then
+		-- Cartucho a cartucho: o servidor recebe um pedido por cartucho colocado
+		local shellTime = weapon.shellTime or 0.5
+		local needed = math.min(weapon.magSize - entry.mag, entry.reserve)
+		nextShellAt = now + (weapon.reloadStart or 0) + shellTime
+		reloadUntil = now + (weapon.reloadStart or 0) + shellTime * needed
+		return
+	end
 	reloadUntil = now + weapon.reloadTime
 	remotes.Reload:FireServer(slot)
+end
+
+-- Coloca um cartucho (recarga cartucho a cartucho). Termina com o pente cheio ou sem reserva.
+local function loadShell(weapon: Weapon)
+	local slot = activeSlot
+	local entry = if slot then ammo[slot] else nil
+	if not slot or not entry or entry.mag >= weapon.magSize or entry.reserve <= 0 then
+		cancelReload()
+		return
+	end
+	entry.mag += 1
+	entry.reserve -= 1
+	remotes.Reload:FireServer(slot)
+	if entry.mag >= weapon.magSize or entry.reserve <= 0 then
+		cancelReload()
+	else
+		nextShellAt = (nextShellAt or os.clock()) + (weapon.shellTime or 0.5)
+	end
 end
 
 local function finishReload()
@@ -453,9 +481,16 @@ local function step(dt: number)
 		-- cada tiro abre de novo antes de fechar tudo, num "pulso" contínuo.
 		bloom *= math.exp(-weapon.bloomRecovery * dt)
 	end
-	local untilTime = reloadUntil
-	if untilTime and now >= untilTime then
-		finishReload()
+	local shellAt = nextShellAt
+	if shellAt and weapon and weapon.shellReload then
+		if now >= shellAt then
+			loadShell(weapon)
+		end
+	else
+		local untilTime = reloadUntil
+		if untilTime and now >= untilTime then
+			finishReload()
+		end
 	end
 
 	local triggerDown = Input.isDown("Fire") and not InventoryMenu.isOpen()
@@ -477,6 +512,10 @@ local function step(dt: number)
 		local slot = activeSlot :: string
 		local entry = ammo[slot]
 		local wantsShot = if weapon.automatic then triggerDown else pendingShot ~= nil
+		-- Escopeta: atirar com cartucho no pente interrompe a recarga
+		if wantsShot and entry and reloadUntil and weapon.shellReload and entry.mag > 0 then
+			cancelReload()
+		end
 		if wantsShot and entry then
 			if entry.mag <= 0 then
 				pendingShot = nil

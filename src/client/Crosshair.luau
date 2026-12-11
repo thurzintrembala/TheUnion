@@ -176,6 +176,11 @@ function Crosshair.start()
 	RunService:BindToRenderStep("TheUnionCrosshair", Enum.RenderPriority.Camera.Value + 3, step)
 end
 
+-- Raio desenhado da mira (px), para elementos presos a ela.
+function Crosshair.getShownRadius(): number
+	return shownRadius
+end
+
 function Crosshair.getRoot(): Frame
 	return root
 end

@@ -463,3 +463,26 @@ Parts: caixa verde-oliva com faixa amarela e cartuchos na tampa.
 | Repor a reserva no servidor (`Combat.refillReserve`) | `src/server/Combat.luau` |
 | Inicialização | `src/server/init.server.luau` |
 | Caixas nos campos de teste | `src/server/DevCoverCourse.luau`, `src/server/DevShootingRange.luau` |
+
+## 24. Escopeta: recarga cartucho a cartucho e cartuchos acima da mira
+
+- **PR:** [#24](https://github.com/thurzintrembala/TheUnion/pull/24) · branch `claude/project-thread-8lmtqu-recarga-escopeta`
+
+A escopeta (bombeamento) recarrega um cartucho por vez: 0,3 s para começar e 0,48 s por
+cartucho (pente vazio em ~3,7 s). Atirar com pelo menos um cartucho no pente interrompe a
+recarga, e é só apertar R de novo para continuar de onde parou. O servidor recebe um pedido
+por cartucho e confere o ritmo.
+
+Acima da mira aparece uma silhueta por cartucho do pente (casco vermelho com base de
+latão). A cada disparo um cartucho fica transparente (só o contorno) e a cada cartucho
+colocado ele volta a se preencher de cor, com um pequeno pulo. O indicador sobe e desce
+junto com a abertura da mira.
+
+| O quê | Onde |
+| --- | --- |
+| `shellReload`, `reloadStart`, `shellTime`, `roundIndicator` da escopeta | `src/shared/WeaponConfig.luau` |
+| Recarga cartucho a cartucho, interromper atirando (`loadShell`, `nextShellAt`) | `src/client/CombatClient.luau` (`reload`, `step`) |
+| Um cartucho por pedido, no ritmo da arma (`lastShell`) | `src/server/Combat.luau` (`onReload`) |
+| Silhuetas dos cartuchos, animações de apagar/preencher | `src/client/RoundIndicator.luau` |
+| Raio desenhado da mira (`getShownRadius`) | `src/client/Crosshair.luau` |
+| Inicialização | `src/client/init.client.luau` |

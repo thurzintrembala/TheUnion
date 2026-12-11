@@ -20,6 +20,12 @@ export type Weapon = {
 	magSize: number,
 	reserve: number, -- munição de reserva inicial (math.huge = infinita)
 	reloadTime: number,
+	-- Recarga cartucho a cartucho (escopeta de bombeamento): `reloadStart` até o primeiro
+	-- cartucho e `shellTime` por cartucho. Atirar interrompe a recarga (se houver munição).
+	shellReload: boolean?,
+	reloadStart: number?,
+	shellTime: number?,
+	roundIndicator: boolean?, -- mostra um cartucho por munição acima da mira
 
 	-- Dispersão (graus)
 	spreadHip: number, -- sem mirar
@@ -82,7 +88,11 @@ local classes: { [string]: Weapon } = {
 		automatic = false,
 		magSize = 7,
 		reserve = 56,
-		reloadTime = 3.0,
+		reloadTime = 3.0, -- referência; a escopeta recarrega cartucho a cartucho
+		shellReload = true,
+		reloadStart = 0.3,
+		shellTime = 0.48,
+		roundIndicator = true,
 		spreadHip = 4.5,
 		spreadAim = 2.8,
 		blindFireMultiplier = 1.8,

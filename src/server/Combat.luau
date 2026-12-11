@@ -26,6 +26,7 @@ type CombatState = {
 	active: string?,
 	ammo: { [string]: Ammo },
 	lastShot: number,
+	lastShell: number, -- último cartucho colocado (recarga cartucho a cartucho)
 	readyAt: number, -- não atira antes disso (recarga, troca de arma)
 }
 
@@ -279,6 +280,17 @@ local function onReload(player: Player, value: unknown)
 	if now < state.readyAt then
 		return
 	end
+	if weapon.shellReload then
+		-- Um cartucho por pedido, no ritmo da arma (com folga para a latência). Não bloqueia
+		-- o disparo: atirar interrompe a recarga.
+		if now - state.lastShell < (weapon.shellTime or 0.5) * 0.6 then
+			return
+		end
+		state.lastShell = now
+		ammo.reserve -= 1
+		ammo.mag += 1
+		return
+	end
 	local needed = weapon.magSize - ammo.mag
 	local taken = math.min(needed, ammo.reserve)
 	ammo.reserve -= taken
@@ -349,7 +361,7 @@ function Combat.start()
 	end)
 
 	local function watch(player: Player)
-		states[player] = { active = nil, ammo = {}, lastShot = 0, readyAt = 0 }
+		states[player] = { active = nil, ammo = {}, lastShot = 0, lastShell = 0, readyAt = 0 }
 		player.CharacterAdded:Connect(function()
 			local state = states[player]
 			if state then
