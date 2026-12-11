@@ -486,3 +486,32 @@ junto com a abertura da mira.
 | Silhuetas dos cartuchos, animações de apagar/preencher | `src/client/RoundIndicator.luau` |
 | Raio desenhado da mira (`getShownRadius`) | `src/client/Crosshair.luau` |
 | Inicialização | `src/client/init.client.luau` |
+
+## 25. Novos atributos (stats)
+
+- **PR:** [#25](https://github.com/thurzintrembala/TheUnion/pull/25) · branch `claude/project-thread-8lmtqu-novos-stats`
+
+Nove atributos novos, já com efeito no jogo. O conjunto Vigília não ganhou nenhum deles
+(continua igual); eles ficam prontos para itens futuros (campo `stats` em `Items.luau`).
+O painel "Atributos" do inventário mostra todos, numa lista compacta e rolável.
+
+| Atributo | Efeito | Limite |
+| --- | --- | --- |
+| Regeneração de escudo | escudo por segundo, após 3 s sem levar dano | — |
+| Regeneração de vida | vida por segundo, após 3 s sem levar dano | — |
+| Dano ao escudo | +% de dano em alvos que ainda têm escudo | — |
+| Dano à vida | +% de dano em alvos sem escudo | — |
+| Cadência | +% de disparos por minuto (cliente e validação do servidor) | 60% |
+| Velocidade de recarga | recarga mais rápida, também a cartucho a cartucho | 100% |
+| Precisão | −% de dispersão | 70% |
+| Estabilidade | −% de coice da câmera | 80% |
+| Velocidade de movimento | +% em andar, correr, mirar andando e na cobertura | 35% |
+
+| O quê | Onde |
+| --- | --- |
+| Lista, valores base, nomes, limites (`Max`), `RegenDelay`, formato "/s", `StatsConfig.read` | `src/shared/StatsConfig.luau` |
+| Limites na soma, regeneração de vida e escudo | `src/server/PlayerStats.luau` (`compute`, `regen`) |
+| Cadência, recarga e dano ao escudo/vida no servidor | `src/server/Combat.luau` (`onFire`, `onReload`) |
+| Cadência, recarga, precisão e estabilidade no cliente | `src/client/CombatClient.luau` (`getSpread`, `reloadFactor`, `shotInterval`, `fire`) |
+| Velocidade de movimento (`speedFactor`) | `src/client/Locomotion.luau` |
+| Painel compacto e rolável | `src/client/StatsPanel.luau` |

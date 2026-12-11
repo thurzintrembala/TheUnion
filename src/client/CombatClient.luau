@@ -123,7 +123,16 @@ function CombatClient.getSpread(): number
 	if Locomotion.isMoving() then
 		spread *= weapon.moveMultiplier
 	end
+	spread *= 1 - StatsConfig.read(player, "Accuracy")
 	return spread + bloom * (if aiming then 0.6 else 1)
+end
+
+-- Fatores dos stats do jogador
+local function reloadFactor(): number
+	return 1 / (1 + StatsConfig.read(player, "ReloadSpeed"))
+end
+local function shotInterval(weapon: Weapon): number
+	return 60 / (weapon.rpm * (1 + StatsConfig.read(player, "RateOfFire")))
 end
 
 -- Quando o jogador atira (local, antes da confirmação do servidor).
@@ -195,13 +204,15 @@ function CombatClient.reload()
 	reloadStarted = now
 	if weapon.shellReload then
 		-- Cartucho a cartucho: o servidor recebe um pedido por cartucho colocado
-		local shellTime = weapon.shellTime or 0.5
+		local factor = reloadFactor()
+		local shellTime = (weapon.shellTime or 0.5) * factor
+		local start = (weapon.reloadStart or 0) * factor
 		local needed = math.min(weapon.magSize - entry.mag, entry.reserve)
-		nextShellAt = now + (weapon.reloadStart or 0) + shellTime
-		reloadUntil = now + (weapon.reloadStart or 0) + shellTime * needed
+		nextShellAt = now + start + shellTime
+		reloadUntil = now + start + shellTime * needed
 		return
 	end
-	reloadUntil = now + weapon.reloadTime
+	reloadUntil = now + weapon.reloadTime * reloadFactor()
 	remotes.Reload:FireServer(slot)
 end
 
@@ -219,7 +230,7 @@ local function loadShell(weapon: Weapon)
 	if entry.mag >= weapon.magSize or entry.reserve <= 0 then
 		cancelReload()
 	else
-		nextShellAt = (nextShellAt or os.clock()) + (weapon.shellTime or 0.5)
+		nextShellAt = (nextShellAt or os.clock()) + (weapon.shellTime or 0.5) * reloadFactor()
 	end
 end
 
@@ -400,7 +411,7 @@ local function fire(weapon: Weapon, character: Model, root: BasePart)
 	remotes.Fire:FireServer({ slot = slot, origin = origin, hits = payload })
 
 	bloom = math.min(bloom + weapon.bloomPerShot, weapon.bloomMax)
-	local recoilScale = if Locomotion.isAiming() then 0.6 else 1
+	local recoilScale = (if Locomotion.isAiming() then 0.6 else 1) * (1 - StatsConfig.read(player, "Stability"))
 	CameraController.addRecoil(
 		math.rad(weapon.recoil) * recoilScale,
 		math.rad((math.random() - 0.5) * weapon.recoil * 0.4) * recoilScale
@@ -520,7 +531,7 @@ local function step(dt: number)
 			if entry.mag <= 0 then
 				pendingShot = nil
 				CombatClient.reload()
-			elseif not reloadUntil and now >= readyAt and now - lastShot >= 60 / weapon.rpm then
+			elseif not reloadUntil and now >= readyAt and now - lastShot >= shotInterval(weapon) then
 				pendingShot = nil
 				fire(weapon, character, root)
 				if entry.mag <= 0 then

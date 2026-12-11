@@ -63,17 +63,24 @@ function StatsPanel.start()
 			Position = UDim2.fromOffset(0, 26),
 			Parent = area,
 		})
-		local list = Ui.frame({
-			Position = UDim2.fromOffset(0, 36),
-			Size = UDim2.new(1, 0, 1, -36),
+		-- Lista compacta e rolável (são muitos atributos)
+		local list = Ui.new("ScrollingFrame", {
+			Position = UDim2.fromOffset(0, 34),
+			Size = UDim2.new(1, 0, 1, -34),
 			BackgroundTransparency = 1,
+			BorderSizePixel = 0,
+			CanvasSize = UDim2.new(),
+			AutomaticCanvasSize = Enum.AutomaticSize.Y,
+			ScrollingDirection = Enum.ScrollingDirection.Y,
+			ScrollBarThickness = 3,
+			ScrollBarImageColor3 = Ui.Colors.Accent,
 			Parent = area,
 		})
-		Ui.list(list, 4)
+		Ui.list(list, 2)
 		for index, key in StatsConfig.Keys do
 			local row = Ui.frame({
 				LayoutOrder = index,
-				Size = UDim2.new(1, 0, 0, 24),
+				Size = UDim2.new(1, -6, 0, 19),
 				BackgroundTransparency = 1,
 				Parent = list,
 			})
@@ -83,7 +90,7 @@ function StatsPanel.start()
 				else Ui.Colors.Text
 			Ui.label({
 				Text = StatsConfig.Names[key],
-				TextSize = 15,
+				TextSize = 13,
 				TextColor3 = Ui.Colors.Muted,
 				Size = UDim2.new(0.6, 0, 1, 0),
 				Parent = row,
@@ -91,7 +98,7 @@ function StatsPanel.start()
 			valueLabels[key] = Ui.label({
 				Text = "",
 				Font = Ui.FontBold,
-				TextSize = 16,
+				TextSize = 14,
 				TextColor3 = color,
 				TextXAlignment = Enum.TextXAlignment.Right,
 				Position = UDim2.fromScale(0.6, 0),

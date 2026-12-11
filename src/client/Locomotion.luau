@@ -18,6 +18,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local MovementConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MovementConfig"))
+local StatsConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("StatsConfig"))
 local CameraController = require(script.Parent:WaitForChild("CameraController"))
 local CoverQuery = require(script.Parent:WaitForChild("CoverQuery"))
 local Hud = require(script.Parent:WaitForChild("Hud"))
@@ -131,6 +132,11 @@ local function worldMove(): Vector3
 	local input = Input.getMoveVector()
 	local forward, right = CameraController.getFlatBasis()
 	return right * input.X + forward * input.Y
+end
+
+-- Multiplicador de velocidade pelo stat "Velocidade de movimento".
+local function speedFactor(): number
+	return 1 + StatsConfig.read(player, "MoveSpeed")
 end
 
 local function onGround(): boolean
@@ -339,7 +345,8 @@ end
 local function updateDefault(dt: number, h: Humanoid, r: BasePart)
 	local move = worldMove()
 	sprinting = Input.isDown("Sprint") and not aiming and not firing and move.Magnitude > 0.5
-	local speed = if aiming then MoveCfg.AimWalkSpeed elseif sprinting then MoveCfg.SprintSpeed else MoveCfg.WalkSpeed
+	local speed = (if aiming then MoveCfg.AimWalkSpeed elseif sprinting then MoveCfg.SprintSpeed else MoveCfg.WalkSpeed)
+		* speedFactor()
 
 	-- Peso: a velocidade persegue o alvo em vez de mudar na hora. Trocar de direção
 	-- passa por uma velocidade menor (o vetor corta a curva), como um corpo pesado.
@@ -416,7 +423,8 @@ local function updateTravel(dt: number, h: Humanoid, r: BasePart)
 		end
 	end
 
-	h.WalkSpeed = if isLast then math.clamp(offset.Magnitude * 5, 6, MoveCfg.CoverRunSpeed) else MoveCfg.CoverRunSpeed
+	local runSpeed = MoveCfg.CoverRunSpeed * speedFactor()
+	h.WalkSpeed = if isLast then math.clamp(offset.Magnitude * 5, 6, runSpeed) else runSpeed
 	h:Move(offset.Unit, false)
 	face(offset, dt, MoveCfg.TurnSpeed * 1.5)
 end
@@ -535,7 +543,7 @@ local function updateCover(dt: number, h: Humanoid, r: BasePart)
 	if lateral == 0 and coverEdge ~= 0 and sign(coverSlide) == coverEdge then
 		coverSlide = 0
 	end
-	h.WalkSpeed = MoveCfg.CoverMoveSpeed * speedScale
+	h.WalkSpeed = MoveCfg.CoverMoveSpeed * speedScale * speedFactor()
 	h:Move(t * coverSlide + correction + nudge, false)
 
 	if aiming then

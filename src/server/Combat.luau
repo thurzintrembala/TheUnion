@@ -163,7 +163,9 @@ local function onFire(player: Player, payload: unknown)
 	if now < state.readyAt - 0.25 then
 		return
 	end
-	if now - state.lastShot < (60 / weapon.rpm) * CombatConfig.RateSlack then
+	local stats = PlayerStats.get(player)
+	local rpm = weapon.rpm * (1 + (stats.RateOfFire or 0))
+	if now - state.lastShot < (60 / rpm) * CombatConfig.RateSlack then
 		return
 	end
 	if ammo.mag <= 0 then
@@ -182,7 +184,6 @@ local function onFire(player: Player, payload: unknown)
 	local ends: { Vector3 } = {}
 	local reports: { HitReport } = {}
 	if typeof(hits) == "table" then
-		local stats = PlayerStats.get(player)
 		local count = 0
 		for _, entry in hits :: { unknown } do
 			count += 1
@@ -233,6 +234,9 @@ local function onFire(player: Player, payload: unknown)
 			if crit then
 				amount *= 1 + (stats.CritDamage or 0)
 			end
+			-- Dano ao escudo / à vida, conforme o alvo ainda tem escudo
+			local targetShield = Damageable.getShield(target)
+			amount *= 1 + (if targetShield > 0 then (stats.DamageToShield or 0) else (stats.DamageToHealth or 0))
 			amount = math.floor(amount + 0.5)
 
 			local result = Damageable.apply(target, amount)
@@ -283,7 +287,8 @@ local function onReload(player: Player, value: unknown)
 	if weapon.shellReload then
 		-- Um cartucho por pedido, no ritmo da arma (com folga para a latência). Não bloqueia
 		-- o disparo: atirar interrompe a recarga.
-		if now - state.lastShell < (weapon.shellTime or 0.5) * 0.6 then
+		local reloadSpeed = 1 + (PlayerStats.get(player).ReloadSpeed or 0)
+		if now - state.lastShell < (weapon.shellTime or 0.5) / reloadSpeed * 0.6 then
 			return
 		end
 		state.lastShell = now
@@ -295,7 +300,7 @@ local function onReload(player: Player, value: unknown)
 	local taken = math.min(needed, ammo.reserve)
 	ammo.reserve -= taken
 	ammo.mag += taken
-	state.readyAt = now + weapon.reloadTime * 0.8
+	state.readyAt = now + weapon.reloadTime / (1 + (PlayerStats.get(player).ReloadSpeed or 0)) * 0.8
 end
 
 local function onSwitch(player: Player, value: unknown)
