@@ -546,3 +546,53 @@ entre os cartuchos é fixo em pixels; com a mira muito fechada o arco é limitad
 | O quê | Onde |
 | --- | --- |
 | Arco ao redor da mira, orientação radial, pulo para fora (`OUTSIDE`, `MAX_ARC`, `POP`, `POP_DECAY`) | `src/client/RoundIndicator.luau` (`layout`, `setLoaded`) |
+
+## 28. Raridade das armas, rolagens e menu de testes
+
+- **PR:** [#28](https://github.com/thurzintrembala/TheUnion/pull/28) · branch `claude/project-thread-j64h0d-raridade`
+
+Cada arma que o jogador tem passou a ser uma cópia única, com uma **rolagem** sorteada ao
+cair: raridade, dano e stats. Gradiente: branco (Comum), verde (Incomum), azul (Rara),
+roxo (Épica), laranja (Lendária) e vermelho (Única).
+
+| Raridade | Slots de stat | Dano (sobre a base da classe) | Teto dos stats | Efeito |
+| --- | --- | --- | --- | --- |
+| Branca | 0 | 76,5–85% | 60% | — |
+| Verde | 1 | 82,8–92% | 70% | — |
+| Azul | 2 | 90–100% | 85% | — |
+| Roxa | 2 | 95,4–106% | 92% | sorteado (qualquer modelo) |
+| Laranja | 2 | 100,8–112% | 100% | do modelo |
+| Vermelha | 3 fixos do modelo | 103,5–115% | faixa do modelo | mecânica do modelo |
+
+- **Stats globais:** toda arma tem dano (rolado pela raridade) e capacidade do pente (do
+  modelo; a bancada vai mexer nela).
+- **Stats sorteados:** lista comum a todos os tipos de arma, sem repetir na mesma arma:
+  chance e dano crítico, dano na cabeça, dano ao escudo/vida, cadência, recarga, precisão
+  e estabilidade. Cada valor cai entre o mínimo e o máximo da raridade.
+- **Valem só com a arma na mão:** somam aos stats do personagem enquanto ela é a ativa
+  (cliente e servidor usam a mesma conta, respeitando os limites de `StatsConfig.Max`).
+- **Vermelhas:** os modelos vermelhos terão sempre os mesmos stats (`fixedStats` no item),
+  só os valores variam. Só uma vermelha pode ficar equipada: equipar outra é recusado,
+  trocar uma pela outra no mesmo slot funciona.
+- Modelos comuns sorteiam entre branco e roxo pelos pesos (40/30/20/10). Laranjas e
+  vermelhas serão modelos próprios (`rarity` fixa no item). As armas iniciais são azuis.
+- **Inventário:** nome e faixa na cor da raridade, raridade na legenda, dano, pente e stats
+  de cada cópia; a mochila ordena das mais raras para as comuns.
+- **Menu temporário de testes** (só no Studio, `InventoryConfig.DevGiveEverywhere` liga fora
+  dele): no topo do inventário, escolha Fuzil/Escopeta/Pistola e clique numa cor para gerar
+  uma arma daquela raridade; "Limpar mochila" apaga o que não está equipado.
+
+| O quê | Onde |
+| --- | --- |
+| Raridades: nome, cor, slots, faixa de dano, teto dos stats, pesos, única | `src/shared/Rarity.luau` |
+| Lista de stats, sorteio, `resolve` (números finais + stats na mão), `combine`, `addModifier` | `src/shared/WeaponRolls.luau` |
+| Campos `rarity`, `effect`, `fixedStats` do item, `StarterRarity` | `src/shared/Items.luau` |
+| Nome do stat "Capacidade do pente" (só arma) | `src/shared/StatsConfig.luau` |
+| Rolagens no inventário (`rolls`), `getEquippedWeapon`, `getRoll`, `setRoll`, regra da vermelha, `devGive`/`devClear` | `src/server/Inventory.luau` |
+| Liga/desliga do menu de testes (`devGiveAllowed`) | `src/shared/InventoryConfig.luau` |
+| Arma resolvida e stats da mão no servidor (dano, cadência, recarga; munição por cópia) | `src/server/Combat.luau` (`weaponIn`, `statsWith`, `reconcile`) |
+| Rolagens no cliente | `src/client/InventoryState.luau` |
+| Arma resolvida e stats da mão no cliente (`stat`) | `src/client/CombatClient.luau` |
+| Linhas na cor da raridade, ordem da mochila, `getWindow` | `src/client/InventoryMenu.luau` |
+| Texto das armas (dano, pente, stats) | `src/client/StatsPanel.luau` (`describeWeapon`) |
+| Menu temporário de testes | `src/client/DevLootPanel.luau` |

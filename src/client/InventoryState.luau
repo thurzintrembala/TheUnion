@@ -9,18 +9,21 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local InventoryConfig = require(Shared:WaitForChild("InventoryConfig"))
 local Items = require(Shared:WaitForChild("Items"))
+local WeaponRolls = require(Shared:WaitForChild("WeaponRolls"))
 
 type Item = Items.Item
+type Roll = WeaponRolls.Roll
 
 export type State = {
 	items: { [string]: string }, -- uid -> id
 	equipped: { [string]: string }, -- slot -> uid
+	rolls: { [string]: Roll }, -- uid -> rolagem da arma
 }
 
 local InventoryState = {}
 
 local player = Players.LocalPlayer
-local state: State = { items = {}, equipped = {} }
+local state: State = { items = {}, equipped = {}, rolls = {} }
 local listeners: { () -> () } = {}
 local remote: RemoteEvent? = nil
 
@@ -35,9 +38,25 @@ local function read()
 	if not ok or typeof(decoded) ~= "table" then
 		return
 	end
+	local rolls: { [string]: Roll } = {}
+	local rawRolls = (decoded :: any).rolls
+	if typeof(rawRolls) == "table" then
+		for uid, raw in rawRolls do
+			-- Mantém a mesma tabela se a rolagem não mudou (o cache de WeaponRolls usa a
+			-- tabela como chave).
+			local previous = state.rolls[uid]
+			local roll = WeaponRolls.sanitize(raw)
+			if roll then
+				rolls[uid] = if previous and HttpService:JSONEncode(previous) == HttpService:JSONEncode(roll)
+					then previous
+					else roll
+			end
+		end
+	end
 	state = {
 		items = (decoded :: any).items or {},
 		equipped = (decoded :: any).equipped or {},
+		rolls = rolls,
 	}
 	for _, callback in listeners do
 		task.spawn(callback)
@@ -52,6 +71,22 @@ function InventoryState.getEquipped(slot: string): Item?
 	local uid = state.equipped[slot]
 	local id = if uid then state.items[uid] else nil
 	return if id then Items.get(id) else nil
+end
+
+-- Rolagem de uma arma (raridade, dano, stats), ou nil.
+function InventoryState.getRoll(uid: string): Roll?
+	return state.rolls[uid]
+end
+
+-- Arma equipada num slot: modelo, rolagem e uid.
+function InventoryState.getEquippedWeapon(slot: string): (Item?, Roll?, string?)
+	local uid = state.equipped[slot]
+	local id = if uid then state.items[uid] else nil
+	local item = if id then Items.get(id) else nil
+	if not item or item.kind ~= "Weapon" then
+		return nil, nil, nil
+	end
+	return item, state.rolls[uid :: string], uid
 end
 
 function InventoryState.slotOf(uid: string): string?
@@ -88,6 +123,20 @@ end
 function InventoryState.unequip(slot: string)
 	if remote then
 		remote:FireServer({ action = "unequip", slot = slot })
+	end
+end
+
+-- Menu temporário de testes: pede uma arma do modelo `id` com a raridade `rarity`.
+function InventoryState.devGive(id: string, rarity: string)
+	if remote then
+		remote:FireServer({ action = "devGive", id = id, rarity = rarity })
+	end
+end
+
+-- Menu temporário de testes: esvazia a mochila.
+function InventoryState.devClear()
+	if remote then
+		remote:FireServer({ action = "devClear" })
 	end
 end
 

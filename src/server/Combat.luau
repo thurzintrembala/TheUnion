@@ -14,13 +14,14 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local StatsConfig = require(Shared:WaitForChild("StatsConfig"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
+local WeaponRolls = require(Shared:WaitForChild("WeaponRolls"))
 local Damageable = require(script.Parent:WaitForChild("Damageable"))
 local Inventory = require(script.Parent:WaitForChild("Inventory"))
 local PlayerStats = require(script.Parent:WaitForChild("PlayerStats"))
 
 type Weapon = WeaponConfig.Weapon
 
-type Ammo = { mag: number, reserve: number, itemId: string }
+type Ammo = { mag: number, reserve: number, uid: string }
 
 type CombatState = {
 	active: string?,
@@ -50,9 +51,18 @@ local states: { [Player]: CombatState } = {}
 local remotes: { [string]: RemoteEvent } = {}
 local hitListeners: { (Player, HitReport) -> () } = {}
 
-local function weaponIn(player: Player, slot: string): Weapon?
-	local item = Inventory.getEquipped(player, slot)
-	return if item and item.kind == "Weapon" then WeaponConfig.get(item.weaponClass) else nil
+-- Números finais da arma num slot (modelo + rolagem) e os stats que ela dá na mão.
+local function weaponIn(player: Player, slot: string): (Weapon?, { [string]: number })
+	local item, roll = Inventory.getEquippedWeapon(player, slot)
+	if not item then
+		return nil, {}
+	end
+	return WeaponRolls.resolve(item, roll)
+end
+
+-- Stats do jogador somados aos da arma na mão (os stats de arma só valem com ela na mão).
+local function statsWith(player: Player, weaponStats: { [string]: number }): { [string]: number }
+	return WeaponRolls.combine(PlayerStats.get(player), weaponStats)
 end
 
 local function publishAmmo(player: Player, state: CombatState)
@@ -86,16 +96,21 @@ local function reconcile(player: Player, resetAll: boolean)
 	end
 	local changed = resetAll
 	for _, slot in WEAPON_SLOTS do
-		local item = Inventory.getEquipped(player, slot)
-		local weapon = if item and item.kind == "Weapon" then WeaponConfig.get(item.weaponClass) else nil
+		local _, _, uid = Inventory.getEquippedWeapon(player, slot)
+		local weapon = weaponIn(player, slot)
 		local ammo = state.ammo[slot]
-		if not item or not weapon then
+		if not uid or not weapon then
 			if ammo then
 				state.ammo[slot] = nil
 				changed = true
 			end
-		elseif resetAll or not ammo or ammo.itemId ~= item.id then
-			state.ammo[slot] = { mag = weapon.magSize, reserve = weapon.reserve, itemId = item.id }
+		elseif resetAll or not ammo or ammo.uid ~= uid then
+			state.ammo[slot] = { mag = weapon.magSize, reserve = weapon.reserve, uid = uid }
+			changed = true
+		elseif ammo.mag > weapon.magSize then
+			-- O pente da mesma arma diminuiu (bancada): corta o excedente para a reserva
+			ammo.reserve += ammo.mag - weapon.magSize
+			ammo.mag = weapon.magSize
 			changed = true
 		end
 	end
@@ -153,7 +168,7 @@ local function onFire(player: Player, payload: unknown)
 	if data.slot ~= slot or not slot then
 		return
 	end
-	local weapon = weaponIn(player, slot)
+	local weapon, weaponStats = weaponIn(player, slot)
 	local ammo = state.ammo[slot]
 	if not weapon or not ammo then
 		return
@@ -163,7 +178,7 @@ local function onFire(player: Player, payload: unknown)
 	if now < state.readyAt - 0.25 then
 		return
 	end
-	local stats = PlayerStats.get(player)
+	local stats = statsWith(player, weaponStats)
 	local rpm = weapon.rpm * (1 + (stats.RateOfFire or 0))
 	if now - state.lastShot < (60 / rpm) * CombatConfig.RateSlack then
 		return
@@ -275,11 +290,12 @@ local function onReload(player: Player, value: unknown)
 		return
 	end
 	local slot = value :: string
-	local weapon = weaponIn(player, slot)
+	local weapon, weaponStats = weaponIn(player, slot)
 	local ammo = state.ammo[slot]
 	if not weapon or not ammo or ammo.mag >= weapon.magSize or ammo.reserve <= 0 then
 		return
 	end
+	local reloadSpeed = 1 + (statsWith(player, weaponStats).ReloadSpeed or 0)
 	local now = os.clock()
 	if now < state.readyAt then
 		return
@@ -287,7 +303,6 @@ local function onReload(player: Player, value: unknown)
 	if weapon.shellReload then
 		-- Um cartucho por pedido, no ritmo da arma (com folga para a latência). Não bloqueia
 		-- o disparo: atirar interrompe a recarga.
-		local reloadSpeed = 1 + (PlayerStats.get(player).ReloadSpeed or 0)
 		if now - state.lastShell < (weapon.shellTime or 0.5) / reloadSpeed * 0.6 then
 			return
 		end
@@ -300,7 +315,7 @@ local function onReload(player: Player, value: unknown)
 	local taken = math.min(needed, ammo.reserve)
 	ammo.reserve -= taken
 	ammo.mag += taken
-	state.readyAt = now + weapon.reloadTime / (1 + (PlayerStats.get(player).ReloadSpeed or 0)) * 0.8
+	state.readyAt = now + weapon.reloadTime / reloadSpeed * 0.8
 end
 
 local function onSwitch(player: Player, value: unknown)

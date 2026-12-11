@@ -39,4 +39,12 @@ InventoryConfig.StateAttribute = "TU_Inventory"
 -- Tamanho máximo da mochila (itens não equipados).
 InventoryConfig.BackpackCapacity = 30
 
+-- Menu temporário de testes no inventário (gerar armas por modelo e raridade). Sempre
+-- ligado no Studio; fora dele só com `DevGiveEverywhere`.
+InventoryConfig.DevGiveEverywhere = false
+
+function InventoryConfig.devGiveAllowed(): boolean
+	return InventoryConfig.DevGiveEverywhere or game:GetService("RunService"):IsStudio()
+end
+
 return InventoryConfig

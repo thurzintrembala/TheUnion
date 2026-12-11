@@ -94,6 +94,7 @@ StatsConfig.Names = {
 	Accuracy = "Precisão",
 	Stability = "Estabilidade",
 	MoveSpeed = "Velocidade de movimento",
+	MagSize = "Capacidade do pente", -- só em armas (WeaponRolls)
 } :: { [string]: string }
 
 -- Quais atributos são percentuais (0.1 = 10%).
@@ -109,6 +110,7 @@ StatsConfig.Percent = {
 	Accuracy = true,
 	Stability = true,
 	MoveSpeed = true,
+	MagSize = true,
 } :: { [string]: boolean }
 
 -- Atributos medidos por segundo
