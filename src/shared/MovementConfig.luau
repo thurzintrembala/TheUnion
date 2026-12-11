@@ -43,7 +43,13 @@ MovementConfig.Movement = {
 	AimWalkSpeed = 7,
 	CoverRunSpeed = 22, -- correndo para uma cobertura
 	CoverMoveSpeed = 8, -- deslizando ao longo da cobertura
-	TurnSpeed = 14, -- quão rápido o corpo gira para a direção desejada
+	TurnSpeed = 8, -- quão rápido o corpo gira para a direção desejada
+	-- Peso: a velocidade não muda na hora, ela acelera e freia (studs/s²). Inverter a
+	-- direção precisa frear até parar antes de voltar. Valores menores = mais pesado.
+	Acceleration = 36, -- partindo / trocando de direção no trote (0 a 12 em ~0,33 s)
+	SprintAcceleration = 16, -- do trote até a corrida (12 a 21 em ~0,55 s)
+	Deceleration = 40, -- soltando o direcional (12 a 0 em ~0,3 s)
+	CoverAcceleration = 9, -- deslizando na cobertura
 	AllowJump = false, -- o gênero não usa pulo; a transposição é pela cobertura
 }
 
