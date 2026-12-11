@@ -231,18 +231,45 @@ end
 
 -- Contornar uma quina externa: procura a face lateral da cobertura depois da borda.
 -- side = +1 (direção da tangente) ou -1.
+-- O ponto escolhido fica afastado da quina (no meio da face, se ela for estreita como
+-- um muro fino), senão o personagem chega na ponta da face e "cai" da cobertura.
 function CoverQuery.aroundCorner(rootPosition: Vector3, normal: Vector3, side: number, groundY: number, rootHeight: number): Spot?
 	local outward = CoverQuery.tangent(normal) * side
 	local lateral = CoverCfg.EdgeProbe + CoverCfg.Standoff + 0.8
 	local base = Vector3.new(rootPosition.X, groundY + CoverCfg.WaistHeight, rootPosition.Z)
-	for _, depth in { 0.5, 1.2, 2.2, 3.5 } do
+	local firstDepth: number? = nil
+	local lastDepth = 0
+	local firstHit: RaycastResult? = nil
+	local firstNormal: Vector3? = nil
+	local depth = 0.2
+	while depth <= 4 do
 		local origin = base + outward * lateral - normal * (CoverCfg.Standoff + depth)
 		local hit, faceN = CoverQuery.probeFace(origin, -outward * (lateral + 1))
-		if hit and faceN and faceN:Dot(outward) > 0.7 then
-			return CoverQuery.resolveSpot(hit.Position, faceN, rootHeight)
+		local ok = hit ~= nil and faceN ~= nil and faceN:Dot(outward) > 0.7
+		if ok then
+			if not firstDepth then
+				firstDepth = depth
+				firstHit = hit
+				firstNormal = faceN
+			end
+			lastDepth = depth
+		elseif firstDepth then
+			break -- fim da face lateral
 		end
+		depth += 0.25
 	end
-	return nil
+	local startDepth = firstDepth
+	if not startDepth or not firstHit or not firstNormal then
+		return nil
+	end
+	-- Até 1 stud depois da quina, sem passar do meio da face
+	local chosen = math.min(startDepth + 1, (startDepth + lastDepth) / 2)
+	local origin = base + outward * lateral - normal * (CoverCfg.Standoff + chosen)
+	local hit, faceN = CoverQuery.probeFace(origin, -outward * (lateral + 1))
+	if hit and faceN and faceN:Dot(outward) > 0.7 then
+		return CoverQuery.resolveSpot(hit.Position, faceN, rootHeight)
+	end
+	return CoverQuery.resolveSpot(firstHit.Position, firstNormal, rootHeight)
 end
 
 -- Canto interno: uma parede de cobertura perpendicular bloqueando o deslize.

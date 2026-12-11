@@ -380,3 +380,23 @@ própria cobertura e o tiro não ia para onde a mira apontava. Agora, só na cob
 | --- | --- |
 | Origens candidatas (`ORIGIN_OFFSETS`), raio "da própria cobertura" (`SELF_COVER_RADIUS`) | `src/client/CombatClient.luau` |
 | Escolha da origem e raio da câmera que atravessa a cobertura | `src/client/CombatClient.luau` (`fire`) |
+
+## 20. Contornar a quina sem sair da cobertura
+
+- **PR:** [#20](https://github.com/thurzintrembala/TheUnion/pull/20) · branch `claude/project-thread-8lmtqu-trocar-lado-cobertura`
+
+Ao contornar a quina (trocar de face), o personagem chegava na nova face e saía da
+cobertura na hora. Eram duas causas:
+
+- **Tecla segurada:** a direção que levava ao longo da parede passa a apontar para longe
+  da nova face e contava como "segurar para trás". Agora sair segurando para trás só vale
+  depois que essa direção é solta uma vez desde a entrada na cobertura.
+- **Ponta da face:** num muro fino o ponto escolhido ficava colado na quina e o personagem
+  chegava um pouco além da face, perdendo o contato. O ponto agora fica até 1 stud depois
+  da quina, sem passar do meio da face; e, se o contato falha por pouco, ele procura a face
+  logo ao lado (até 1,2 stud) e puxa o personagem de volta antes de desistir.
+
+| O quê | Onde |
+| --- | --- |
+| Ponto afastado da quina (varredura da face lateral) | `src/client/CoverQuery.luau` (`aroundCorner`) |
+| Sair só depois de soltar a direção (`exitArmed`), puxar de volta para a face (`nudge`) | `src/client/Locomotion.luau` (`enterCover`, `updateCover`) |

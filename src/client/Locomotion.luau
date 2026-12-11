@@ -67,6 +67,10 @@ local coverSide = 1 -- lado (na tangente) para onde o personagem está virado
 local coverEdge = 0 -- -1/1 se está na borda daquele lado
 local coverLean = 0 -- -1/1 espiando para a esquerda/direita da câmera
 local backHold = 0
+-- Sair segurando "para trás" só vale depois de soltar essa direção uma vez desde que
+-- entrou na cobertura. Ao contornar uma quina, a tecla que levava ao longo da parede
+-- passa a apontar para longe da nova face; sem isso, o personagem saía na hora.
+local exitArmed = false
 local pressTime: number? = nil -- quando o botão de cobertura foi apertado dentro da cobertura
 
 -- Transpor
@@ -158,6 +162,7 @@ local function enterCover(spot: Spot)
 	local side = sign(t:Dot(camRight) * CameraController.getShoulder())
 	coverSide = if side == 0 then 1 else side
 	setState("Cover")
+	exitArmed = false
 end
 
 local function exitCover()
@@ -413,9 +418,22 @@ local function updateCover(dt: number, h: Humanoid, r: BasePart)
 
 	-- Continua encostado? Atualiza a normal (paredes curvas, várias peças).
 	local hit, normal = CoverQuery.probeFace(waist, -spot.normal * probeLength)
+	local nudge = Vector3.zero
 	if not hit or not normal then
-		exitCover()
-		return
+		-- Escorregou um pouco para fora da ponta da face (muro fino, quina): procura a
+		-- face logo ao lado e puxa o personagem de volta para ela antes de desistir.
+		local tangent = CoverQuery.tangent(spot.normal)
+		for _, offset in { 0.6, -0.6, 1.2, -1.2 } do
+			hit, normal = CoverQuery.probeFace(waist + tangent * offset, -spot.normal * probeLength)
+			if hit and normal then
+				nudge = tangent * math.sign(offset)
+				break
+			end
+		end
+		if not hit or not normal then
+			exitCover()
+			return
+		end
 	end
 	spot.normal = spot.normal:Lerp(normal, 1 - math.exp(-20 * dt)).Unit
 	spot.part = hit.Instance :: BasePart
@@ -468,7 +486,10 @@ local function updateCover(dt: number, h: Humanoid, r: BasePart)
 	end
 
 	-- Segurar para trás sai da cobertura
-	if away > 0.6 and math.abs(lateralInput) < 0.5 then
+	if away < 0.3 then
+		exitArmed = true
+	end
+	if exitArmed and away > 0.6 and math.abs(lateralInput) < 0.5 then
 		backHold += dt
 		if backHold >= CoverCfg.ExitHoldTime then
 			exitCover()
@@ -499,7 +520,7 @@ local function updateCover(dt: number, h: Humanoid, r: BasePart)
 		coverSlide = 0
 	end
 	h.WalkSpeed = MoveCfg.CoverMoveSpeed * speedScale
-	h:Move(t * coverSlide + correction, false)
+	h:Move(t * coverSlide + correction + nudge, false)
 
 	if aiming then
 		local forward = CameraController.getFlatBasis()
