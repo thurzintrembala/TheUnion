@@ -169,3 +169,32 @@ ao quebrar o escudo, vermelhos ao abater) e números de dano subindo do alvo.
 | Desenho das três miras, abertura pela dispersão, cor sobre alvo | `src/client/Crosshair.luau` |
 | "x" por projétil, traços em volta da mira, números de dano | `src/client/HitMarkers.luau` |
 | Eventos usados (`onShot`, `onHitConfirm`, `getSpread`) | `src/client/CombatClient.luau` |
+
+## 9. Campo de tiro com bonecos-alvo
+
+- **PR:** [#8](https://github.com/thurzintrembala/TheUnion/pull/8) · branch `claude/project-thread-5chvts-campo-de-tiro`
+
+Circuito de tiro criado em tempo de execução no Studio (não é salvo no place), ao lado do
+campo de coberturas, a uns 70 studs do spawn na direção +X. Tem uma linha de tiro com três
+coberturas baixas e uma alta (para atirar mirando, às cegas e espiando pela quina), e
+12 bonecos parados em 20, 40 e 65 studs, alguns atrás de muretas. Os bonecos não atiram
+nem se movem.
+
+| Tipo | Escudo | Vida | Visual |
+| --- | --- | --- | --- |
+| Recruta | 45.000 | 6.000 | sem equipamento |
+| Soldado | 110.000 | 12.000 | sem equipamento |
+| Veterano | 220.000 | 24.000 | conjunto completo |
+| Elite | 400.000 | 40.000 | conjunto completo |
+
+Sem levar dano por 6 s, o boneco volta a ficar cheio; abatido, volta em 3 s. O placar ao
+lado da linha de tiro (e o Output) mostra o **TTK**: tempo do primeiro acerto até o abate,
+com o tipo de boneco e as armas usadas. Cada boneco tem barra de escudo (segmentada) sobre a
+barra de vida, os números atuais e o TTK ao ser abatido.
+
+| O quê | Onde |
+| --- | --- |
+| Tipos de boneco (escudo, vida, visual), tempos, posição do campo, liga/desliga | `src/shared/RangeConfig.luau` |
+| Montagem do circuito, bonecos, reinício, placar de TTK | `src/server/DevShootingRange.luau` |
+| Barras de escudo/vida e TTK sobre os bonecos | `src/client/TargetBars.luau` |
+| Inicialização (depois do campo de coberturas) | `src/server/init.server.luau` |
