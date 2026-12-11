@@ -37,3 +37,24 @@ abertas para fora. O tamanho é em studs, então ele diminui com a distância.
 | --- | --- |
 | Desenho do "U" (base + hastes, ângulo de abertura, cor, tamanho) | `src/client/Hud.luau` (`MARKER_*` e `Hud.start`) |
 | Posição no chão, logo à frente da face da cobertura | `src/client/Locomotion.luau` (`step`, chamada de `Hud.setTarget`) |
+
+## 3. Modelo humano padrão (avatares pessoais bloqueados)
+
+- **PR:** [#2](https://github.com/thurzintrembala/TheUnion/pull/2) · branch `claude/project-thread-5chvts`
+
+Todo jogador nasce com o mesmo corpo humano R15, sem acessórios, roupas ou pacotes de
+corpo do avatar pessoal. O carregamento automático do Roblox é desligado
+(`Players.CharacterAutoLoads = false`) e o servidor carrega o personagem com uma
+`HumanoidDescription` fixa, também ao renascer. Os bonecos de treino usam o mesmo corpo.
+
+O R15 gerado assim usa juntas `AnimationConstraint` (o padrão novo do Roblox), e não
+`Motor6D`. As poses procedurais passaram a ler as juntas pelos dois tipos, então agachar,
+espiar e rolar continuam funcionando.
+
+| O quê | Onde |
+| --- | --- |
+| Cores do corpo, proporções, tempo para renascer | `src/shared/CharacterConfig.luau` |
+| Descrição fixa, carregar/renascer o jogador, `createModel` para bonecos | `src/server/StandardCharacter.luau` |
+| Inicialização (antes da replicação de movimento) | `src/server/init.server.luau` |
+| Juntas do R15 como Motor6D **ou** AnimationConstraint (o R15 novo do Roblox) | `src/client/RigJoints.luau` |
+| Poses de cobertura/rolamento passam a funcionar com AnimationConstraint | `src/client/Pose.luau` (`findMotor`, `apply`) |

@@ -5,7 +5,8 @@
 --
 -- Roda em todos os clientes para todos os personagens. O jogador local usa o estado
 -- local (sem latência); os outros usam os atributos que o servidor grava no Character.
--- A pose é aplicada por cima das animações do Animate, escrevendo Motor6D.Transform
+-- A pose é aplicada por cima das animações do Animate, escrevendo o Transform das juntas
+-- (Motor6D ou AnimationConstraint, via RigJoints)
 -- no RunService.Stepped, que roda depois do Animator.
 
 local Players = game:GetService("Players")
@@ -13,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local MovementConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("MovementConfig"))
+local RigJoints = require(script.Parent:WaitForChild("RigJoints"))
 
 local Attr = MovementConfig.Attributes
 local PoseCfg = MovementConfig.Pose
@@ -26,7 +28,7 @@ export type PoseState = {
 }
 
 type MotorSlot = {
-	motor: Motor6D,
+	joint: RigJoints.Joint,
 	base: CFrame,
 	written: CFrame?,
 }
@@ -49,20 +51,15 @@ local localPlayer = Players.LocalPlayer
 local localState: PoseState = { pose = "Default", low = false, aim = false, lean = 0 }
 local rigs: { [Model]: Rig } = {}
 
+-- Motor6D ou AnimationConstraint (o R15 novo usa AnimationConstraint).
 local function findMotor(character: Model, names: { string }): MotorSlot?
-	for _, name in names do
-		for _, descendant in character:GetDescendants() do
-			if descendant:IsA("Motor6D") and descendant.Name == name then
-				return { motor = descendant, base = CFrame.identity, written = nil }
-			end
-		end
-	end
-	return nil
+	local joint = RigJoints.find(character, names)
+	return if joint then { joint = joint, base = CFrame.identity, written = nil } else nil
 end
 
 local function getRig(character: Model): Rig
 	local rig = rigs[character]
-	if rig and rig.root and rig.root.motor.Parent then
+	if rig and rig.root and rig.root.joint.instance.Parent then
 		return rig
 	end
 	local newRig: Rig = {
@@ -86,16 +83,17 @@ local function apply(slot: MotorSlot?, offset: CFrame)
 	if not slot then
 		return
 	end
-	local motor = slot.motor
-	local current = motor.Transform
+	local joint = slot.joint
+	local current = RigJoints.getTransform(joint)
 	-- Se o Animator não reescreveu a junta neste frame, a base continua a anterior;
-	-- assim o deslocamento não se acumula.
-	if slot.written == nil or current ~= slot.written then
+	-- assim o deslocamento não se acumula. (Comparação com folga: a AnimationConstraint
+	-- pode devolver o valor com arredondamento.)
+	local written = slot.written
+	if written == nil or not current:FuzzyEq(written, 1e-4) then
 		slot.base = current
 	end
-	local c0Rotation = motor.C0.Rotation
-	local result = c0Rotation:Inverse() * offset * c0Rotation * slot.base
-	motor.Transform = result
+	local result = RigJoints.toJointSpace(joint, offset) * slot.base
+	RigJoints.setTransform(joint, result)
 	slot.written = result
 end
 
