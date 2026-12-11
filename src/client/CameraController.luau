@@ -30,6 +30,7 @@ local pivotHeight = Cfg.PivotHeight
 local fov = Cfg.FieldOfView
 local collisionDistance = Cfg.Distance
 local mode: Mode = { aiming = false, sprinting = false, inCover = false, lowCover = false }
+local cursorFree = false -- um menu aberto pediu o cursor livre
 
 local function alpha(dt: number, speed: number?): number
 	return 1 - math.exp(-(speed or Cfg.Smoothing) * dt)
@@ -51,6 +52,11 @@ end
 
 function CameraController.setMode(newMode: Mode)
 	mode = newMode
+end
+
+-- Libera o cursor e congela a rotação da câmera (menus abertos).
+function CameraController.setCursorFree(free: boolean)
+	cursorFree = free
 end
 
 function CameraController.getShoulder(): number
@@ -88,7 +94,7 @@ function CameraController.update(dt: number, root: BasePart?)
 		return
 	end
 
-	local freeMouse = Input.isDown("FreeMouse")
+	local freeMouse = cursorFree or Input.isDown("FreeMouse")
 	UserInputService.MouseBehavior = if freeMouse then Enum.MouseBehavior.Default else Enum.MouseBehavior.LockCenter
 	UserInputService.MouseIconEnabled = freeMouse
 
