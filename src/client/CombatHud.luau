@@ -213,8 +213,12 @@ local function placePanel(dt: number)
 		else previous:Lerp(target, 1 - math.exp(-FOLLOW * dt))
 	screenPosition = current
 	local viewport = camera.ViewportSize
-	local x = math.clamp(current.X, 8 + (if side < 0 then WIDTH else 0), viewport.X - 8 - (if side > 0 then WIDTH else 0))
-	local y = math.clamp(current.Y, 8 + HEIGHT / 2, viewport.Y - 8 - HEIGHT / 2)
+	-- No primeiro frame a janela pode ainda ser menor que o painel: o máximo nunca
+	-- fica abaixo do mínimo.
+	local minX = 8 + (if side < 0 then WIDTH else 0)
+	local minY = 8 + HEIGHT / 2
+	local x = math.clamp(current.X, minX, math.max(minX, viewport.X - 8 - (if side > 0 then WIDTH else 0)))
+	local y = math.clamp(current.Y, minY, math.max(minY, viewport.Y - 8 - HEIGHT / 2))
 	panel.AnchorPoint = Vector2.new(if side > 0 then 0 else 1, 0.5)
 	panel.Position = UDim2.fromOffset(x, y)
 	panel.Visible = true
