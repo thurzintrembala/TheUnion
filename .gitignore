@@ -1,0 +1,9 @@
+# Place files: o mapa e os modelos vivem no place do Studio, fora do Git
+*.rbxl
+*.rbxlx
+
+# Roblox Studio lock files
+*.rbxl.lock
+*.rbxlx.lock
+
+sourcemap.json
