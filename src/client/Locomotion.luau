@@ -76,6 +76,8 @@ local vaultFacing = Vector3.new(0, 0, -1)
 -- Alvo de cobertura (marcador)
 local target: Spot? = nil
 local targetRefresh = 0
+local cornerTarget: Spot? = nil -- onde vai parar ao contornar a quina (marcador)
+local cornerRefresh = 0
 local refreshTarget: (r: BasePart) -> () -- definida mais abaixo
 
 -- Replicação
@@ -534,13 +536,19 @@ refreshTarget = function(r: BasePart)
 		end
 	end
 
-	local spot = close or CoverQuery.fromCamera(camera.CFrame, r.Position, rootHeight)
+	-- Na cobertura, o raio da câmera passa pela parede em que o personagem está
+	-- encostado (senão ela sempre "tampa" a cobertura para onde ele quer ir).
+	local skip = if state == "Cover" then CoverCfg.Standoff + 2.2 else nil
+	local spot = close or CoverQuery.fromCamera(camera.CFrame, r.Position, rootHeight, skip)
 	if spot and spot ~= close then
 		local distance = (CoverQuery.flat(spot.position) - CoverQuery.flat(r.Position)).Magnitude
+		-- O caminho sai um pouco afastado da parede atual, para não raspar nela.
+		local current = cover
+		local from = if state == "Cover" and current then r.Position + current.normal * 0.5 else r.Position
 		if state == "Cover" and distance < 3 then
 			-- Ignora a própria cobertura em que já está
 			spot = nil
-		elseif not CoverQuery.pathClear(r.Position, ground, spot) then
+		elseif not CoverQuery.pathClear(from, ground, spot) then
 			-- Algo no caminho (por exemplo, a mureta em que está encostado)
 			spot = nil
 		end
@@ -621,7 +629,24 @@ local function step(dt: number)
 		targetRefresh = now + 0.1
 		refreshTarget(r)
 	end
+	-- Na borda da cobertura, empurrando para fora: o marcador mostra onde o personagem
+	-- vai parar ao contornar a quina.
 	local shownTarget = target
+	local edgeSpot = cover
+	if state == "Cover" and edgeSpot and coverEdge ~= 0 then
+		local lateral = worldMove():Dot(CoverQuery.tangent(edgeSpot.normal))
+		if lateral * coverEdge > 0.3 then
+			if now >= cornerRefresh then
+				cornerRefresh = now + 0.1
+				cornerTarget = CoverQuery.aroundCorner(r.Position, edgeSpot.normal, coverEdge, groundY(), rootHeight)
+			end
+			shownTarget = cornerTarget or shownTarget
+		else
+			cornerTarget = nil
+		end
+	else
+		cornerTarget = nil
+	end
 	if shownTarget and (state == "Default" or state == "Cover") then
 		-- Base do marcador no chão, logo à frente da face da cobertura
 		local face = shownTarget.facePoint + shownTarget.normal * 0.35

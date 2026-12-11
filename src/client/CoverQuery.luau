@@ -156,13 +156,32 @@ function CoverQuery.resolveSpot(nearPoint: Vector3, approachNormal: Vector3, roo
 end
 
 -- Cobertura apontada pelo centro da câmera (para ir de cobertura em cobertura).
-function CoverQuery.fromCamera(cameraCFrame: CFrame, rootPosition: Vector3, rootHeight: number): Spot?
+-- `skipRadius`: ignora acertos a menos desta distância (no chão) do personagem, como a
+-- própria cobertura em que ele está encostado; o raio continua além dela.
+function CoverQuery.fromCamera(cameraCFrame: CFrame, rootPosition: Vector3, rootHeight: number, skipRadius: number?): Spot?
 	local camToRoot = (rootPosition - cameraCFrame.Position).Magnitude
-	local hit = workspace:Raycast(
-		cameraCFrame.Position,
-		cameraCFrame.LookVector * (CoverCfg.TargetRange + camToRoot),
-		params()
-	)
+	local direction = cameraCFrame.LookVector
+	local origin = cameraCFrame.Position
+	local remaining = CoverCfg.TargetRange + camToRoot
+	local hit: RaycastResult? = nil
+	for _ = 1, 4 do
+		local result = workspace:Raycast(origin, direction * remaining, params())
+		if not result then
+			return nil
+		end
+		local near = (CoverQuery.flat(result.Position) - CoverQuery.flat(rootPosition)).Magnitude
+		if skipRadius and near < skipRadius then
+			local advance = result.Distance + 0.2
+			origin += direction * advance
+			remaining -= advance
+			if remaining <= 0 then
+				return nil
+			end
+		else
+			hit = result
+			break
+		end
+	end
 	if not hit or not CoverQuery.isCover(hit.Instance) then
 		return nil
 	end
@@ -173,7 +192,6 @@ function CoverQuery.fromCamera(cameraCFrame: CFrame, rootPosition: Vector3, root
 	return CoverQuery.resolveSpot(hit.Position, approach, rootHeight)
 end
 
--- O caminho em linha reta até o ponto de cobertura está livre (na altura da cintura)?
 function CoverQuery.pathClear(rootPosition: Vector3, groundY: number, spot: Spot): boolean
 	local from = Vector3.new(rootPosition.X, groundY + CoverCfg.WaistHeight, rootPosition.Z)
 	local to = Vector3.new(spot.position.X, spot.groundY + CoverCfg.WaistHeight, spot.position.Z)

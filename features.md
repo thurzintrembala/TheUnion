@@ -220,3 +220,23 @@ As silhuetas são desenhadas a partir dos mesmos blocos do modelo 3D, que saíra
 | Painel de escudo/vida, painel de munição, mini menu das armas, silhuetas | `src/client/CombatHud.luau` |
 | Blocos de cada arma (modelo 3D e silhueta) | `src/shared/WeaponShapes.luau` |
 | Modelo 3D passa a ler os blocos de `WeaponShapes` | `src/server/WeaponVisuals.luau` |
+
+## 11. Marcador de cobertura: trocar de cobertura, contornar quina, sem contorno
+
+- **PR:** [#11](https://github.com/thurzintrembala/TheUnion/pull/11) · branch `claude/project-thread-5chvts-marcador`
+
+Polimento do marcador em "U" (feature 2):
+
+- **Trocar de cobertura:** encostado numa cobertura, o raio da câmera ignorava as outras
+  porque batia primeiro na própria parede. Agora ele atravessa a cobertura atual (até
+  ~3,5 studs do personagem) e o teste de caminho sai um pouco afastado da parede, então o
+  marcador aparece na cobertura mirada e "segurar Espaço" leva até ela.
+- **Contornar quina:** na borda, empurrando para fora, o marcador aparece no ponto onde o
+  personagem vai parar do outro lado da quina.
+- **Sem contorno preto:** as linhas do "U" não têm mais o `UIStroke`.
+
+| O quê | Onde |
+| --- | --- |
+| Raio da câmera que atravessa a cobertura atual (`skipRadius`) | `src/client/CoverQuery.luau` (`fromCamera`) |
+| Alvo na cobertura (origem do caminho afastada da parede) e marcador da quina | `src/client/Locomotion.luau` (`refreshTarget`, `step`, `cornerTarget`) |
+| Linhas do "U" sem contorno | `src/client/Hud.luau` (`Hud.start`) |
