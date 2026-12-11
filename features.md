@@ -147,3 +147,25 @@ Só bonecos/NPCs recebem dano por enquanto (sem PvP).
 | Zoom da mira por arma, coice que volta sozinho, inclinação da câmera | `src/client/CameraController.luau` (`setAimFieldOfView`, `addRecoil`, `getPitch`) |
 | Câmera de mira um pouco mais afastada (a cabeça não tapa a mira) | `src/shared/MovementConfig.luau` (`AimShoulderOffset`, `AimDistance`) |
 | Controles | `README.md` |
+
+## 8. Miras por arma e marcadores de acerto
+
+- **PR:** [#7](https://github.com/thurzintrembala/TheUnion/pull/7) · branch `claude/project-thread-5chvts-miras`
+
+Cada classe de arma tem a sua mira, e a abertura acompanha a dispersão real (mirar fecha,
+andar e atirar às cegas da cobertura abrem, cada disparo do fuzil e da pistola abre um
+pouco). A mira fica vermelha sobre um alvo e apagada durante a recarga.
+
+- **Fuzil:** traços à esquerda, à direita e embaixo (sem ponto central e sem o de cima).
+- **Escopeta:** um círculo do tamanho do cone de dispersão.
+- **Pistola:** duas linhas verticais separadas que abrem levemente em cima.
+
+Marcadores de acerto: um "x" no ponto exato de cada projétil que acertou (na escopeta, um
+por bago dentro do círculo), traços diagonais em volta da mira (amarelos no crítico, azuis
+ao quebrar o escudo, vermelhos ao abater) e números de dano subindo do alvo.
+
+| O quê | Onde |
+| --- | --- |
+| Desenho das três miras, abertura pela dispersão, cor sobre alvo | `src/client/Crosshair.luau` |
+| "x" por projétil, traços em volta da mira, números de dano | `src/client/HitMarkers.luau` |
+| Eventos usados (`onShot`, `onHitConfirm`, `getSpread`) | `src/client/CombatClient.luau` |
