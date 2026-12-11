@@ -198,3 +198,25 @@ barra de vida, os números atuais e o TTK ao ser abatido.
 | Montagem do circuito, bonecos, reinício, placar de TTK | `src/server/DevShootingRange.luau` |
 | Barras de escudo/vida e TTK sobre os bonecos | `src/client/TargetBars.luau` |
 | Inicialização (depois do campo de coberturas) | `src/server/init.server.luau` |
+
+## 10. HUD de combate
+
+- **PR:** [#9](https://github.com/thurzintrembala/TheUnion/pull/9) · branch `claude/project-thread-5chvts-hud`
+
+HUD no estilo dos looter-shooters táticos, feito só com Frames (sem imagens externas):
+
+- **Canto inferior esquerdo:** nome do jogador, escudo (barra azul-clara segmentada em 6)
+  por cima da vida (barra vermelha fina), com os valores ao lado.
+- **Canto inferior direito:** munição da arma na mão (pente grande, reserva ao lado, ∞ na
+  pistola; o pente fica vermelho com 25% ou menos), nome da arma, barra de recarga e um
+  mini menu com a silhueta das três armas equipadas e a tecla de cada uma. A arma na mão
+  fica destacada em laranja; as outras ficam apagadas, com a munição de cada uma.
+
+As silhuetas são desenhadas a partir dos mesmos blocos do modelo 3D, que saíram de
+`WeaponVisuals` para um módulo compartilhado.
+
+| O quê | Onde |
+| --- | --- |
+| Painel de escudo/vida, painel de munição, mini menu das armas, silhuetas | `src/client/CombatHud.luau` |
+| Blocos de cada arma (modelo 3D e silhueta) | `src/shared/WeaponShapes.luau` |
+| Modelo 3D passa a ler os blocos de `WeaponShapes` | `src/server/WeaponVisuals.luau` |
