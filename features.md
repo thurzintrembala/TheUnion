@@ -532,3 +532,17 @@ rápido. Mirando ou atirando nada muda: o corpo olha para a mira e anda em qualq
 | --- | --- |
 | Giro mínimo, perda de velocidade na curva, ângulo/velocidade de inversão (`MinTurnRate`, `TurnSlowdown`, `ReverseAngle`, `ReverseSpeed`) | `src/shared/MovementConfig.luau` (`Movement`) |
 | Movimento por rumo (sem mirar) e strafe (mirando) | `src/client/Locomotion.luau` (`updateDefault`) |
+
+## 27. Cartuchos da escopeta em contorno ao redor da mira
+
+- **PR:** [#27](https://github.com/thurzintrembala/TheUnion/pull/27) · branch `claude/project-thread-j64h0d-cartuchos-contorno`
+
+Os cartuchos da escopeta (feature 24) deixaram de ser uma linha reta acima da mira. Agora
+formam um arco colado à parte de cima do círculo, cada cartucho apontando para fora como
+num tambor. O arco acompanha a abertura da mira (fica sempre a 5 px da borda) e o espaço
+entre os cartuchos é fixo em pixels; com a mira muito fechada o arco é limitado a 200°. O
+"pulo" ao entrar um cartucho agora é para fora, na direção do raio.
+
+| O quê | Onde |
+| --- | --- |
+| Arco ao redor da mira, orientação radial, pulo para fora (`OUTSIDE`, `MAX_ARC`, `POP`, `POP_DECAY`) | `src/client/RoundIndicator.luau` (`layout`, `setLoaded`) |
