@@ -1,6 +1,6 @@
 --!strict
--- Bancada de modificação: qualquer Part ou Model com a tag `WeaponMods.Bench.Tag` ganha um
--- ProximityPrompt que abre o menu da bancada no cliente (WorkbenchMenu). O cliente pede a
+-- Bancada de modificação (armas e equipamentos): qualquer Part ou Model com a tag
+-- `WeaponMods.Bench.Tag` ganha um ProximityPrompt que abre o menu da bancada no cliente (WorkbenchMenu). O cliente pede a
 -- troca de peça pelo RemoteEvent `WorkbenchAction`; o servidor confere a arma, a peça e se
 -- o jogador está perto de uma bancada, e grava a peça na rolagem da arma (`mods`).
 --
@@ -12,6 +12,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GearMods = require(Shared:WaitForChild("GearMods"))
 local Items = require(Shared:WaitForChild("Items"))
 local WeaponMods = require(Shared:WaitForChild("WeaponMods"))
 local Inventory = require(script.Parent:WaitForChild("Inventory"))
@@ -86,20 +87,35 @@ local function onAction(player: Player, payload: unknown)
 		return
 	end
 	local slot = data.slot :: string
-	if not table.find(WeaponMods.Slots, slot :: any) or not nearBench(player) then
+	if not nearBench(player) then
 		return
 	end
 	local uid = data.uid :: string
 	local roll = Inventory.getRoll(player, uid)
 	local id = Inventory.getItemId(player, uid)
 	local item = if id then Items.get(id) else nil
-	if not roll or not item or item.kind ~= "Weapon" then
+	if not roll or not item then
 		return
 	end
 	local modId = data.mod
-	if modId ~= nil then
-		local mod = if typeof(modId) == "string" then WeaponMods.get(modId) else nil
-		if not mod or not WeaponMods.fits(mod, slot, item.weaponClass) then
+	if modId ~= nil and typeof(modId) ~= "string" then
+		return
+	end
+	if item.kind == "Weapon" then
+		if not table.find(WeaponMods.Slots, slot :: any) then
+			return
+		end
+		local mod = WeaponMods.get(modId :: string?)
+		if modId ~= nil and (not mod or not WeaponMods.fits(mod, slot, item.weaponClass)) then
+			return
+		end
+	else
+		-- Equipamento: um único encaixe
+		if slot ~= GearMods.Slot then
+			return
+		end
+		local mod = GearMods.get(modId :: string?)
+		if modId ~= nil and (not mod or not GearMods.fits(mod, item.slot)) then
 			return
 		end
 	end

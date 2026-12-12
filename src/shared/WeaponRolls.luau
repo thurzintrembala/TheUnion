@@ -27,7 +27,7 @@ export type StatRoll = { key: string, value: number }
 
 export type Roll = {
 	rarity: string,
-	damage: number,
+	damage: number, -- armas: multiplicador do dano; equipamentos: dos atributos base (GearRolls)
 	stats: { StatRoll },
 	effect: string?,
 	mods: { [string]: string }?,

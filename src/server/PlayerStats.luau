@@ -8,7 +8,10 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 
-local StatsConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("StatsConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GearRolls = require(Shared:WaitForChild("GearRolls"))
+local InventoryConfig = require(Shared:WaitForChild("InventoryConfig"))
+local StatsConfig = require(Shared:WaitForChild("StatsConfig"))
 local Damageable = require(script.Parent:WaitForChild("Damageable"))
 local Inventory = require(script.Parent:WaitForChild("Inventory"))
 
@@ -18,9 +21,10 @@ local totals: { [Player]: { [string]: number } } = {}
 
 local function compute(player: Player): { [string]: number }
 	local result: { [string]: number } = table.clone(StatsConfig.Base)
-	for _, item in Inventory.getAllEquipped(player) do
-		if item.kind == "Gear" and item.stats then
-			for key, value in item.stats do
+	for _, slot in InventoryConfig.GearSlots do
+		local item, roll = Inventory.getEquippedEntry(player, slot)
+		if item and item.kind == "Gear" then
+			for key, value in GearRolls.resolve(item, roll) do
 				result[key] = (result[key] or 0) + value
 			end
 		end

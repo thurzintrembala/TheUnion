@@ -25,6 +25,8 @@ type Buff = { key: string, value: number, expires: number }
 
 local TalentRuntime = {}
 
+local InventoryConfig = require(Shared:WaitForChild("InventoryConfig"))
+
 local WEAPON_SLOTS = { "Primary1", "Primary2", "Secondary" }
 
 local states: { [Player]: { [string]: { [string]: any } } } = {}
@@ -67,11 +69,11 @@ function TalentRuntime.getBuffs(player: Player): { [string]: number }
 end
 
 local function contextFor(player: Player, slot: string, active: boolean, talent: Talent): Context?
-	local item, roll = Inventory.getEquippedWeapon(player, slot)
+	local item, roll = Inventory.getEquippedEntry(player, slot)
 	if not item or not roll then
 		return nil
 	end
-	local weapon = WeaponRolls.resolve(item, roll)
+	local weapon = if item.kind == "Weapon" then WeaponRolls.resolve(item, roll) else nil
 	local perPlayer = states[player]
 	if not perPlayer then
 		perPlayer = {}
@@ -96,9 +98,17 @@ local function contextFor(player: Player, slot: string, active: boolean, talent:
 	}
 end
 
--- Efeitos que valem agora: o da arma na mão e os `whileHolstered` das outras equipadas.
+-- Efeitos que valem agora: o da arma na mão, os `whileHolstered` das outras equipadas e
+-- os de todos os equipamentos vestidos.
 local function activeTalents(player: Player, activeSlot: string?): { { talent: Talent, slot: string, active: boolean } }
 	local result = {}
+	for _, slot in InventoryConfig.GearSlots do
+		local _, roll = Inventory.getEquippedEntry(player, slot)
+		local talent = if roll then Talents.get(roll.effect) else nil
+		if talent and talent.hooks then
+			table.insert(result, { talent = talent, slot = slot, active = true })
+		end
+	end
 	for _, slot in WEAPON_SLOTS do
 		local _, roll = Inventory.getEquippedWeapon(player, slot)
 		local talent = if roll then Talents.get(roll.effect) else nil

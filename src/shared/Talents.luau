@@ -6,9 +6,13 @@
 -- modelo comentado para copiar). Para criar um efeito novo:
 --   1. copie `TalentDefs/_Modelo.luau` para `TalentDefs/<Id>.luau` e preencha;
 --   2. roxa: `rarity = "Purple"` e ele entra no sorteio de qualquer arma roxa
---      (opcionalmente `classes` limita a tipos de arma);
+--      (opcionalmente `classes` limita a tipos de arma); com `target = "Gear"` o efeito é
+--      de equipamento e entra no sorteio dos equipamentos roxos;
 --      laranja/vermelha: `rarity = "Orange"`/`"Red"` e o modelo de arma em Items.luau
 --      aponta para ele com `effect = "<Id>"` (o efeito não entra em sorteio).
+--
+-- Efeitos de equipamento (`target = "Gear"`) valem sempre que a peça está vestida; no
+-- `modify` o primeiro argumento (arma) é nil e `stats` são os atributos da peça.
 --
 -- O efeito pode agir de dois jeitos, e pode usar os dois:
 --   modify   estático: ajusta os números da arma e os stats que ela dá na mão (ex.: +pente,
@@ -21,9 +25,9 @@ local Shared = script.Parent
 
 export type Context = {
 	player: Player,
-	slot: string, -- slot da arma com o efeito
-	active: boolean, -- se a arma com o efeito está na mão
-	weapon: any, -- números finais da arma (WeaponConfig.Weapon resolvido)
+	slot: string, -- slot da arma ou do equipamento com o efeito
+	active: boolean, -- se a arma com o efeito está na mão (equipamento: sempre true)
+	weapon: any, -- números finais da arma (WeaponConfig.Weapon resolvido); nil em equipamento
 	roll: any, -- rolagem da arma (WeaponRolls.Roll)
 	state: { [string]: any }, -- estado livre do efeito para este jogador (zera ao morrer)
 	now: number,
@@ -61,6 +65,8 @@ export type Talent = {
 	name: string,
 	description: string,
 	rarity: "Purple" | "Orange" | "Red",
+	-- "Weapon" (padrão) ou "Gear" (equipamento vestível).
+	target: ("Weapon" | "Gear")?,
 	-- Roxas: tipos de arma que podem receber o efeito (nil = todos).
 	classes: { string }?,
 	-- Os hooks rodam também com a arma guardada (equipada em outro slot).
@@ -108,11 +114,16 @@ function Talents.all(): { [string]: Talent }
 	return registry
 end
 
--- Sorteia um efeito de roxa que serve para a classe de arma (nil se não houver nenhum).
-function Talents.randomPurple(weaponClass: string?, rng: Random): string?
+-- Sorteia um efeito de roxa para uma arma da classe `weaponClass` (ou, com
+-- `target = "Gear"`, para um equipamento). nil se não houver nenhum.
+function Talents.randomPurple(weaponClass: string?, rng: Random, target: string?): string?
+	local wanted = target or "Weapon"
 	local options: { Talent } = {}
 	local total = 0
 	for _, talent in purple do
+		if (talent.target or "Weapon") ~= wanted then
+			continue
+		end
 		if not talent.classes or (weaponClass and table.find(talent.classes, weaponClass)) then
 			table.insert(options, talent)
 			total += talent.weight or 1
