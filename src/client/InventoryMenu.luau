@@ -27,6 +27,7 @@ local gearList: Frame
 local weaponList: Frame
 local backpackList: ScrollingFrame
 local open = false
+local externalOpen = false -- outro menu em tela cheia aberto (bancada)
 local ROW_HEIGHT = 74
 local ROW_GAP = 4
 local openListeners: { (boolean) -> () } = {}
@@ -193,8 +194,18 @@ local function render()
 	backpackList.CanvasSize = UDim2.fromOffset(0, #entries * (ROW_HEIGHT + ROW_GAP))
 end
 
+-- Inventário ou outro menu em tela cheia aberto (bloqueia tiro, mira e HUD).
 function InventoryMenu.isOpen(): boolean
-	return open
+	return open or externalOpen
+end
+
+-- Outro menu em tela cheia (bancada) avisa que abriu/fechou. Fecha o inventário.
+function InventoryMenu.setExternalOpen(value: boolean)
+	externalOpen = value
+	if value and open then
+		InventoryMenu.setOpen(false)
+	end
+	CameraController.setCursorFree(value or open)
 end
 
 function InventoryMenu.onToggled(callback: (boolean) -> ())
@@ -211,7 +222,7 @@ function InventoryMenu.setOpen(value: boolean)
 	if gui then
 		gui.Enabled = value
 	end
-	CameraController.setCursorFree(value)
+	CameraController.setCursorFree(value or externalOpen)
 	if value then
 		render()
 	end

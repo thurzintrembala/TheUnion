@@ -103,7 +103,11 @@ local function stat(key: string): number
 	local _, weaponStats = weaponIn(activeSlot)
 	local value = StatsConfig.read(player, key) + (weaponStats[key] or 0) + (buffs[key] or 0)
 	local limit = StatsConfig.Max[key]
-	return if limit then math.min(value, limit) else value
+	if limit then
+		value = math.min(value, limit)
+	end
+	local floor = WeaponRolls.Min[key]
+	return if floor then math.max(value, floor) else value
 end
 CombatClient.stat = stat
 

@@ -637,3 +637,47 @@ buff de cadência por 3 s ao acertar e buffs ao entrar/sair da mão, todos funci
 | Buffs no cliente | `src/client/CombatClient.luau` (`readBuffs`, `stat`) |
 | Efeito no texto da arma | `src/client/StatsPanel.luau` (`describeWeapon`) |
 | Inicialização | `src/server/init.server.luau` |
+
+## 30. Bancada de modificação de armas
+
+- **PR:** [#30](https://github.com/thurzintrembala/TheUnion/pull/30) · branch `claude/project-thread-j64h0d-bancada`
+
+Bancada onde se colocam peças nas armas. Cada arma tem quatro encaixes (cano, pente, mira
+e coronha) e cada peça dá um bônus em troca de uma penalidade. Trocar é grátis e todas as
+peças estão liberadas por enquanto. As peças ficam guardadas na própria cópia da arma
+(campo `mods` da rolagem), então valem em qualquer slot e somam como os stats da arma
+(valem com ela na mão).
+
+| Encaixe | Peças (bônus / penalidade) |
+| --- | --- |
+| Cano | Compensador (+15% estabilidade / −6% precisão) · Cano longo (+25% alcance / −5% cadência) · Supressor (+10% dano na cabeça / −10% alcance) |
+| Pente | Pente estendido (+50% munição / −20% recarga) · Saque rápido (+25% recarga / −20% munição) · Tambor (+100% munição / −45% recarga) |
+| Mira | Ponto vermelho (+8% precisão / −4% estabilidade) · Luneta 4x (+15% cabeça / −8% cadência) · Mira reflexa (+4% crítico / −8% precisão) |
+| Coronha | Coronha tática (+12% estabilidade / −5% recarga) · Coronha leve (+10% recarga / −8% estabilidade) · Coronha pesada (+10% precisão / −6% cadência) |
+
+- **Usar:** chegue perto da bancada e segure **E**. O menu mostra as armas (equipadas e da
+  mochila), os números da arma escolhida e os encaixes. Passar o mouse numa peça mostra a
+  diferença (verde melhora, vermelho piora); clicar coloca, clicar de novo ou em "Tirar
+  peça" tira. Fecha com E, no botão ou ao se afastar.
+- **Novos stats só de arma:** capacidade do pente (`MagSize`) e alcance (`Range`, também
+  estica as distâncias de queda do dano). Penalidades têm piso (`WeaponRolls.Min`) para
+  nenhuma arma ficar inutilizável.
+- Pente menor depois de trocar a peça: o excedente volta para a reserva.
+- Qualquer Part/Model com a tag `TU_Workbench` vira bancada; o campo de coberturas ganhou
+  uma ao lado da caixa de munição. O servidor só aceita trocas a até 14 studs de uma bancada.
+
+Testado no Studio: menu abre pelo prompt, prévia do Tambor (30→60 / 2,75→4,00 s), pente
+estendido colocado (pente 45) e recarga até 45 no combate.
+
+| O quê | Onde |
+| --- | --- |
+| Encaixes, catálogo de peças, configuração da bancada | `src/shared/WeaponMods.luau` |
+| Peças somadas na arma, `MagSize`/`Range`, pisos (`Min`) | `src/shared/WeaponRolls.luau` (`resolve`, `combine`) |
+| Nomes "Alcance" | `src/shared/StatsConfig.luau` |
+| Prompt, validação da troca (`setMod`), modelo da bancada (`Workbench.build`) | `src/server/Workbench.luau` |
+| `getItemId` | `src/server/Inventory.luau` |
+| Bancada no campo de coberturas | `src/server/DevCoverCourse.luau` |
+| Menu da bancada | `src/client/WorkbenchMenu.luau` |
+| Outro menu em tela cheia bloqueia tiro/HUD (`setExternalOpen`) | `src/client/InventoryMenu.luau` |
+| Pisos dos stats no cliente | `src/client/CombatClient.luau` (`stat`) |
+| Inicialização | `src/server/init.server.luau`, `src/client/init.client.luau` |
