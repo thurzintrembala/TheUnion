@@ -15,6 +15,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local CombatConfig = require(Shared:WaitForChild("CombatConfig"))
 local StatsConfig = require(Shared:WaitForChild("StatsConfig"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
+local WeaponRolls = require(Shared:WaitForChild("WeaponRolls"))
 local CameraController = require(script.Parent:WaitForChild("CameraController"))
 local Input = require(script.Parent:WaitForChild("Input"))
 local InventoryMenu = require(script.Parent:WaitForChild("InventoryMenu"))
@@ -70,24 +71,37 @@ local confirmListeners: { ({ HitReport }) -> () } = {}
 -- Consultas
 ---------------------------------------------------------------------------
 
-local function weaponIn(slot: string?): Weapon?
+-- Números finais da arma num slot (modelo + rolagem) e os stats que ela dá na mão.
+local function weaponIn(slot: string?): (Weapon?, { [string]: number })
 	if not slot then
-		return nil
+		return nil, {}
 	end
-	local item = InventoryState.getEquipped(slot)
-	return if item and item.kind == "Weapon" then WeaponConfig.get(item.weaponClass) else nil
+	local item, roll = InventoryState.getEquippedWeapon(slot)
+	if not item then
+		return nil, {}
+	end
+	return WeaponRolls.resolve(item, roll)
 end
+
+-- Stat do jogador somado ao da arma na mão (limites de StatsConfig.Max).
+local function stat(key: string): number
+	local _, weaponStats = weaponIn(activeSlot)
+	local value = StatsConfig.read(player, key) + (weaponStats[key] or 0)
+	local limit = StatsConfig.Max[key]
+	return if limit then math.min(value, limit) else value
+end
+CombatClient.stat = stat
 
 function CombatClient.getActiveSlot(): string?
 	return activeSlot
 end
 
 function CombatClient.getWeapon(): Weapon?
-	return weaponIn(activeSlot)
+	return (weaponIn(activeSlot))
 end
 
 function CombatClient.getWeaponIn(slot: string): Weapon?
-	return weaponIn(slot)
+	return (weaponIn(slot))
 end
 
 -- Munição de um slot: pente, reserva (math.huge = infinita).
@@ -123,16 +137,16 @@ function CombatClient.getSpread(): number
 	if Locomotion.isMoving() then
 		spread *= weapon.moveMultiplier
 	end
-	spread *= 1 - StatsConfig.read(player, "Accuracy")
+	spread *= 1 - stat("Accuracy")
 	return spread + bloom * (if aiming then 0.6 else 1)
 end
 
 -- Fatores dos stats do jogador
 local function reloadFactor(): number
-	return 1 / (1 + StatsConfig.read(player, "ReloadSpeed"))
+	return 1 / (1 + stat("ReloadSpeed"))
 end
 local function shotInterval(weapon: Weapon): number
-	return 60 / (weapon.rpm * (1 + StatsConfig.read(player, "RateOfFire")))
+	return 60 / (weapon.rpm * (1 + stat("RateOfFire")))
 end
 
 -- Quando o jogador atira (local, antes da confirmação do servidor).
@@ -411,7 +425,7 @@ local function fire(weapon: Weapon, character: Model, root: BasePart)
 	remotes.Fire:FireServer({ slot = slot, origin = origin, hits = payload })
 
 	bloom = math.min(bloom + weapon.bloomPerShot, weapon.bloomMax)
-	local recoilScale = (if Locomotion.isAiming() then 0.6 else 1) * (1 - StatsConfig.read(player, "Stability"))
+	local recoilScale = (if Locomotion.isAiming() then 0.6 else 1) * (1 - stat("Stability"))
 	CameraController.addRecoil(
 		math.rad(weapon.recoil) * recoilScale,
 		math.rad((math.random() - 0.5) * weapon.recoil * 0.4) * recoilScale

@@ -8,7 +8,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Items = require(Shared:WaitForChild("Items"))
 local StatsConfig = require(Shared:WaitForChild("StatsConfig"))
+local WeaponRolls = require(Shared:WaitForChild("WeaponRolls"))
 local InventoryMenu = require(script.Parent:WaitForChild("InventoryMenu"))
+local InventoryState = require(script.Parent:WaitForChild("InventoryState"))
 local Ui = require(script.Parent:WaitForChild("Ui"))
 
 type Item = Items.Item
@@ -23,7 +25,32 @@ function StatsPanel.get(key: string): number
 	return if typeof(value) == "number" then value else (StatsConfig.Base[key] or 0)
 end
 
-local function describe(item: Item): string
+-- Arma: stats globais (dano, pente) e os stats sorteados da cópia.
+local function describeWeapon(item: Item, uid: string?): string
+	local roll = if uid then InventoryState.getRoll(uid) else nil
+	local weapon = WeaponRolls.resolve(item, roll)
+	if not weapon then
+		return item.description or ""
+	end
+	local parts = {
+		"Dano " .. StatsConfig.thousands(weapon.damage) .. (if weapon.pellets > 1 then " ×" .. weapon.pellets else ""),
+		"Pente " .. weapon.magSize,
+	}
+	if roll then
+		for _, stat in roll.stats do
+			table.insert(
+				parts,
+				string.format("+%s %s", StatsConfig.format(stat.key, stat.value), StatsConfig.Names[stat.key] or stat.key)
+			)
+		end
+	end
+	return table.concat(parts, "  ·  ")
+end
+
+local function describe(item: Item, uid: string?): string
+	if item.kind == "Weapon" then
+		return describeWeapon(item, uid)
+	end
 	local stats = item.stats
 	if not stats then
 		return item.description or ""
