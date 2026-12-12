@@ -1,0 +1,35 @@
+--!strict
+-- MODELO de efeito (ignorado: o nome começa com "_"). Copie para `TalentDefs/<Id>.luau`,
+-- tire o "_" e preencha. Veja os tipos e o passo a passo em `Shared/Talents.luau`.
+--
+-- Exemplo do que um efeito pode fazer (nada aqui é carregado):
+--
+-- return {
+-- 	id = "Exemplo",
+-- 	name = "Nome no inventário",
+-- 	description = "Texto curto do que o efeito faz.",
+-- 	rarity = "Purple", -- "Purple" (sorteado em qualquer roxa), "Orange" ou "Red" (do modelo)
+-- 	classes = nil, -- roxas: { "AssaultRifle", "Shotgun" } limita os tipos de arma
+--
+-- 	-- Estático: mexe nos números da arma e nos stats da mão
+-- 	modify = function(weapon, stats, roll, item)
+-- 		weapon.magSize += 5
+-- 		stats.ReloadSpeed = (stats.ReloadSpeed or 0) - 0.1
+-- 	end,
+--
+-- 	-- Dinâmico (servidor)
+-- 	hooks = {
+-- 		onHit = function(ctx, report)
+-- 			ctx.state.stacks = math.min((ctx.state.stacks or 0) + 1, 10)
+-- 			ctx.addBuff("WeaponDamage", 0.01 * ctx.state.stacks, 5, "Exemplo")
+-- 		end,
+-- 		modifyDamage = function(ctx, hit)
+-- 			return if hit.headshot then 1.2 else 1
+-- 		end,
+-- 		onReload = function(ctx)
+-- 			ctx.state.stacks = 0
+-- 		end,
+-- 	},
+-- }
+
+return nil

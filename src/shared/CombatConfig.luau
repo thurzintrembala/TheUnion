@@ -28,6 +28,8 @@ CombatConfig.ActiveClassAttribute = "TU_WeaponClass" -- classe da arma na mão
 -- Atributo do Player que muda quando o servidor reinicia a munição (renascer, trocar arma
 -- no inventário). O cliente então relê TU_Mag_<slot> / TU_Reserve_<slot>.
 CombatConfig.AmmoVersionAttribute = "TU_AmmoVersion"
+-- Buffs temporários dos efeitos de arma (JSON stat -> valor), publicados no Player.
+CombatConfig.BuffsAttribute = "TU_Buffs"
 
 -- Altura de onde os tiros saem, acima do HumanoidRootPart (passa por cima de coberturas
 -- baixas, como quem levanta a arma para atirar às cegas).

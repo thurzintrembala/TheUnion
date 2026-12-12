@@ -16,6 +16,7 @@ local Shared = script.Parent
 local Items = require(Shared:WaitForChild("Items"))
 local Rarity = require(Shared:WaitForChild("Rarity"))
 local StatsConfig = require(Shared:WaitForChild("StatsConfig"))
+local Talents = require(Shared:WaitForChild("Talents"))
 local WeaponConfig = require(Shared:WaitForChild("WeaponConfig"))
 
 type Item = Items.Item
@@ -83,6 +84,10 @@ function WeaponRolls.roll(item: Item, rarity: string?, rng: Random?): Roll
 		stats = {},
 		effect = item.effect,
 	}
+	-- Roxas comuns: efeito sorteado entre os efeitos de roxa que servem para a classe.
+	if not roll.effect and tier.hasEffect and tier.randomModel then
+		roll.effect = Talents.randomPurple(item.weaponClass, random)
+	end
 
 	if item.fixedStats then
 		-- Vermelhas: sempre os mesmos stats para o mesmo modelo, só o valor varia.
@@ -170,6 +175,10 @@ function WeaponRolls.resolve(item: Item, roll: Roll?): (Weapon?, { [string]: num
 		stats[stat.key] = (stats[stat.key] or 0) + stat.value
 	end
 	weapon.damage = base.damage * roll.damage
+	local talent = Talents.get(roll.effect)
+	if talent and talent.modify then
+		talent.modify(weapon, stats, roll, item)
+	end
 	for _, modifier in modifiers do
 		modifier(weapon, stats, roll, item)
 	end

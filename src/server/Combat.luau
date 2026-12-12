@@ -18,6 +18,7 @@ local WeaponRolls = require(Shared:WaitForChild("WeaponRolls"))
 local Damageable = require(script.Parent:WaitForChild("Damageable"))
 local Inventory = require(script.Parent:WaitForChild("Inventory"))
 local PlayerStats = require(script.Parent:WaitForChild("PlayerStats"))
+local TalentRuntime = require(script.Parent:WaitForChild("TalentRuntime"))
 
 type Weapon = WeaponConfig.Weapon
 
@@ -25,6 +26,7 @@ type Ammo = { mag: number, reserve: number, uid: string }
 
 type CombatState = {
 	active: string?,
+	activeUid: string?, -- cópia da arma na mão (efeitos: entrar/sair da mão)
 	ammo: { [string]: Ammo },
 	lastShot: number,
 	lastShell: number, -- último cartucho colocado (recarga cartucho a cartucho)
@@ -60,9 +62,14 @@ local function weaponIn(player: Player, slot: string): (Weapon?, { [string]: num
 	return WeaponRolls.resolve(item, roll)
 end
 
--- Stats do jogador somados aos da arma na mão (os stats de arma só valem com ela na mão).
+-- Stats do jogador somados aos da arma na mão (os stats de arma só valem com ela na mão)
+-- e aos buffs temporários dos efeitos.
 local function statsWith(player: Player, weaponStats: { [string]: number }): { [string]: number }
-	return WeaponRolls.combine(PlayerStats.get(player), weaponStats)
+	local extra = table.clone(weaponStats)
+	for key, value in TalentRuntime.getBuffs(player) do
+		extra[key] = (extra[key] or 0) + value
+	end
+	return WeaponRolls.combine(PlayerStats.get(player), extra)
 end
 
 local function publishAmmo(player: Player, state: CombatState)
@@ -79,7 +86,25 @@ local function publishAmmo(player: Player, state: CombatState)
 end
 
 local function setActive(player: Player, state: CombatState, slot: string?)
+	local previous, previousUid = state.active, state.activeUid
+	local uid: string? = nil
+	if slot then
+		uid = select(3, Inventory.getEquippedWeapon(player, slot))
+	end
 	state.active = slot
+	state.activeUid = uid
+	if previous ~= slot or previousUid ~= uid then
+		-- Sair da mão: só se a arma anterior ainda está no slot dela (senão foi guardada)
+		if previous and previousUid then
+			local _, _, stillThere = Inventory.getEquippedWeapon(player, previous)
+			if stillThere == previousUid then
+				TalentRuntime.emitSlot(player, previous, false, "onUnequip")
+			end
+		end
+		if slot and uid then
+			TalentRuntime.emitSlot(player, slot, true, "onEquip")
+		end
+	end
 	local character = player.Character
 	if character then
 		local weapon = if slot then weaponIn(player, slot) else nil
@@ -194,6 +219,9 @@ local function onFire(player: Player, payload: unknown)
 
 	state.lastShot = now
 	ammo.mag -= 1
+	TalentRuntime.emit(player, slot, "onFire")
+	-- Os efeitos podem ter dado buffs no disparo
+	stats = statsWith(player, weaponStats)
 
 	local hits = data.hits
 	local ends: { Vector3 } = {}
@@ -252,6 +280,14 @@ local function onFire(player: Player, payload: unknown)
 			-- Dano ao escudo / à vida, conforme o alvo ainda tem escudo
 			local targetShield = Damageable.getShield(target)
 			amount *= 1 + (if targetShield > 0 then (stats.DamageToShield or 0) else (stats.DamageToHealth or 0))
+			-- Efeitos da arma
+			amount *= TalentRuntime.damageMultiplier(player, slot, {
+				target = target,
+				distance = distance,
+				headshot = headshot,
+				crit = crit,
+				targetShield = targetShield,
+			})
 			amount = math.floor(amount + 0.5)
 
 			local result = Damageable.apply(target, amount)
@@ -267,6 +303,10 @@ local function onFire(player: Player, payload: unknown)
 				target = target,
 			}
 			table.insert(reports, report)
+			TalentRuntime.emit(player, slot, "onHit", report)
+			if report.killed then
+				TalentRuntime.emit(player, slot, "onKill", report)
+			end
 			for _, callback in hitListeners do
 				task.spawn(callback, player, report)
 			end
@@ -309,6 +349,7 @@ local function onReload(player: Player, value: unknown)
 		state.lastShell = now
 		ammo.reserve -= 1
 		ammo.mag += 1
+		TalentRuntime.emit(player, slot, "onReload")
 		return
 	end
 	local needed = weapon.magSize - ammo.mag
@@ -316,6 +357,7 @@ local function onReload(player: Player, value: unknown)
 	ammo.reserve -= taken
 	ammo.mag += taken
 	state.readyAt = now + weapon.reloadTime / reloadSpeed * 0.8
+	TalentRuntime.emit(player, slot, "onReload")
 end
 
 local function onSwitch(player: Player, value: unknown)
@@ -381,11 +423,12 @@ function Combat.start()
 	end)
 
 	local function watch(player: Player)
-		states[player] = { active = nil, ammo = {}, lastShot = 0, lastShell = 0, readyAt = 0 }
+		states[player] = { active = nil, activeUid = nil, ammo = {}, lastShot = 0, lastShell = 0, readyAt = 0 }
 		player.CharacterAdded:Connect(function()
 			local state = states[player]
 			if state then
 				state.active = nil
+				state.activeUid = nil
 				state.readyAt = 0
 			end
 			reconcile(player, true)
